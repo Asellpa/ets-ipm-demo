@@ -1,5 +1,6 @@
 node_modules/
 data/db.json
+data/security-events.jsonl
 .DS_Store
 playwright-report/
 test-results/

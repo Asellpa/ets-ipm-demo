@@ -267,5 +267,18 @@
       "Project Settings → Task rules displays the company policy. Required time is enabled by default. Existing completed history is retained. Workflow locks and named parent/project sign-offs continue to apply.",
       "When importing actual hours, include Work Date and Time approval reason. Completed zero-hour rows need a Zero-hours reason. The importing user must have staff-time approval authority. These records remain auditable and cannot bypass daily limits."
     ]
+  },
+  {
+    "id": "security-events",
+    "title": "Investigate sign-in and account changes",
+    "category": "Administration",
+    "summary": "System Administrators can review private security history.",
+    "steps": [
+      "If a local sign-in fails, give your support contact the displayed support reference and approximate time. Never share the password.",
+      "System Administrators open Audit & History → Security events and filter by account, event, outcome or UTC dates. Business Admin and staff cannot access these records.",
+      "A Requested event records an attempt; Succeeded confirms the application accepted it. Event details show the request ID, backend version/instance and changed account fields.",
+      "History starts when this feature is installed. Earlier failures and offline file edits cannot be reconstructed. Passwords, hashes, session tokens and request bodies are not retained.",
+      "Preserve the private history and backups when investigating. Ordinary demo cleanup retains security events."
+    ]
   }
 ]

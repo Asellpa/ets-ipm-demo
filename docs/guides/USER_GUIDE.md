@@ -158,6 +158,13 @@ Maintain named accounts and role-specific daily checks.
 
 ## Resolve common problems
 
+System Administrators can review new sign-in and account-change events under
+Audit & History → Security events. Failed local sign-ins show a support reference
+that can be matched to a Request ID. Give support that reference and the approximate
+time, never the password. Business Admin and staff do not have access to this private
+history. Security history starts when the feature is installed; earlier failures
+cannot be reconstructed. Dates in the security view use UTC.
+
 Check saved state before retrying a change.
 
 1. If a save fails or the connection drops, reopen the record and check whether the change was saved before retrying. Include the page, approximate time and steps in feedback.

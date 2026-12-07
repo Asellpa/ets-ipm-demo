@@ -4,6 +4,13 @@ A script is not a working recovery service. IT must provide encrypted storage, s
 
 ## Backup design
 
+For the local JSON demo, preserve both `db.json` and its sibling
+`security-events.jsonl`, plus any private file directory. Stop the backend for a
+consistent local copy. Existing backups remain unchanged; older database-only
+snapshots do not contain newly introduced security history. See
+[security events](SECURITY_EVENTS.md). In PostgreSQL, security history is included
+in the normal database dump but excluded from ordinary user-facing data exports.
+
 Use an off-host restic repository controlled by the company, with separate protected credentials and an independently retained repository password. Encrypt production disks and backups; restrict backup access because they contain more than ordinary role-filtered exports. If the platform supports immutable retention, configure it with recovery rights separated from the app account.
 
 `production/scripts/backup.sh` uses pg_dump custom format and restic encrypted backup for the dump and the full private file directory. Files are immutable and no automatic garbage collection runs, so a completed dump's referenced files remain present while backup runs. The script does not back up environment secrets, identity-provider state or ingress configuration: protect those separately using IT's secret/configuration recovery process.

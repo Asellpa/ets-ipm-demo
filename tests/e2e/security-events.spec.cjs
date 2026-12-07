@@ -1,0 +1,20 @@
+const {test,expect}=require('@playwright/test');
+const {signOut}=require('./account-actions.cjs');
+test('Sysadmin can investigate failed logins and account resets; business Admin cannot read security history',async({page},testInfo)=>{
+ await page.goto('/');await page.getByLabel('Username',{exact:true}).fill('Stephan');await page.getByLabel('User ID',{exact:true}).fill('123');await page.getByLabel('Password',{exact:true}).fill('wrong-security-test-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('Invalid credentials');await expect(page.getByText(/^Support reference:/)).toBeVisible();
+ const reference=(await page.getByText(/^Support reference:/).textContent()).replace('Support reference: ','').trim();expect(reference).toMatch(/^[a-f0-9-]{36}$/);
+ await page.getByLabel('Password',{exact:true}).fill('Testing');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('heading',{name:'Overview',level:1})).toBeVisible();
+ await page.getByRole('button',{name:'Audit & History',exact:true}).click();await page.getByRole('button',{name:'Security events',exact:true}).click();const panel=page.getByRole('region',{name:'Security event history',exact:true});
+ await panel.getByLabel('Account username or User ID').fill('Stephan');await panel.getByLabel('Event',{exact:true}).selectOption('login');await panel.getByLabel('Outcome',{exact:true}).selectOption('failure');await panel.getByRole('button',{name:'Apply security filters'}).click();
+ const failed=panel.getByRole('row').filter({hasText:'Password did not match'}).first();await expect(failed).toBeVisible();await failed.getByText('Event details',{exact:true}).click();await expect(failed).toContainText(reference);await expect(panel).not.toContainText('wrong-security-test-password');
+ const suffix=Date.now(),name='security-viewer-'+suffix,created=await page.request.post('/api/admin/users',{data:{name,username:name,userId:name,password:'Testing',profileId:'prof-app-admin'}});expect(created.status()).toBe(201);const id=(await created.json()).id;
+ expect((await page.request.post('/api/admin/users/'+id+'/password',{data:{password:'Testing'}})).status()).toBe(200);
+ await panel.getByRole('button',{name:'Clear security filters'}).click();await panel.getByLabel('Account username or User ID').fill(name);await panel.getByLabel('Event',{exact:true}).selectOption('password_reset');await panel.getByLabel('Outcome',{exact:true}).selectOption('success');await panel.getByRole('button',{name:'Apply security filters'}).click();await expect(panel.getByRole('row').filter({hasText:name})).toContainText('Succeeded');
+ await page.screenshot({path:testInfo.outputPath('security-events-light.png'),fullPage:false});
+ await page.emulateMedia({colorScheme:'dark'});await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.screenshot({path:testInfo.outputPath('security-events-dark.png'),fullPage:false});
+ await page.setViewportSize({width:390,height:844});await expect(panel.getByRole('button',{name:'Refresh security events'})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('security-events-mobile.png'),fullPage:false});await page.setViewportSize({width:1440,height:900});
+ await signOut(page);await page.getByLabel('Username',{exact:true}).fill(name);await page.getByLabel('User ID',{exact:true}).fill(name);await page.getByLabel('Password',{exact:true}).fill('Testing');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('heading',{name:'Overview',level:1})).toBeVisible();
+ await page.getByRole('button',{name:'Audit & History',exact:true}).click();await expect(page.getByRole('button',{name:'Security events',exact:true})).toHaveCount(0);expect((await page.request.get('/api/admin/security-events')).status()).toBe(403);
+});

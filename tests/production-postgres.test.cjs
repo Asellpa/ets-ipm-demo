@@ -21,6 +21,15 @@ test('PostgreSQL migration, rollback, unique/FK constraints, concurrent writes a
  await store.close();store=Pg.create();await store.run(response(),()=>{assert.equal(sessions.get('hashed-test-token').userId,'u');});
  // A rejected API operation cannot commit domain mutations.
  await store.run({_pendingResponse:{code:403}},()=>{store.read().projects[0].title='Denied';store.write(store.read());});assert.equal((await Pg.load(pool)).projects[0].title,'Private');
+ // Security results persist even when the API rejects a login, and never enter
+ // the domain snapshot/export path. Existing migrations need no destructive reset.
+ const Security=require('../security-events'),logger=Security.create({dataDir:'/unused',version:'pg-security-fixture',store});
+ await store.run({_pendingResponse:{code:401}},()=>logger.record({type:'login',outcome:'failure',reason:'invalid_password',account:{id:'u',username:'qa',userId:'1'},password:'must-not-persist'}));
+ const listed=await logger.list(new URLSearchParams({type:'login',account:'qa'}));assert.equal(listed.events.length,1);assert.equal(listed.events[0].reason,'invalid_password');assert.ok(!JSON.stringify(listed).includes('must-not-persist'));assert.equal((await Pg.load(pool)).__security_event,undefined);
+ await assert.rejects(store.run(response(),async()=>{await logger.record({type:'password_reset',outcome:'success'});throw Error('Injected transaction rollback');}));
+ assert.equal((await logger.list(new URLSearchParams({type:'password_reset'}))).events.length,0);
+ await assert.rejects(logger.list(new URLSearchParams({cursor:'file:10'})),e=>e.statusCode===422);
+ await store.close();store=Pg.create();const reloaded=Security.create({dataDir:'/unused',version:'pg-security-reload',store});assert.equal((await reloaded.list(new URLSearchParams())).events[0].id,listed.events[0].id);
  }finally{if(store)await store.close();if(other)await other.close();await pool.end();if(old===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=old;}
 });
 test('PostgreSQL-backed API persists authorised writes and revokes local sessions across server restart',{skip:!url},async()=>{
@@ -58,10 +67,11 @@ test('source-preserving migration CLI and real PostgreSQL dump/restore reconcile
  assert.equal((await cli('import',input)).status,0);assert.equal((await pool.query('SELECT 1 FROM ipm_meta')).rowCount,0);
  const imported=await cli('import',input,'--apply');assert.equal(imported.status,0,imported.out);assert.equal((await cli('verify',input)).status,0);assert.deepEqual(fs.readFileSync(input),sourceBefore);assert.notEqual((await cli('import',input,'--apply')).status,0);
  const db=await Pg.load(pool);assert.equal(db.users[0].passwordHash,undefined);assert.equal(db.objectAttachments[0].data,undefined);assert.equal(db.objectAttachments[0].scanStatus,'clean');
+ const historyStore=Pg.create();try{await require('../security-events').create({dataDir:'/unused',version:'restore-fixture',store:historyStore}).record({type:'account_updated',outcome:'success',account:{id:'u',username:'qa',userId:'1'}});}finally{await historyStore.close();}
  const dump=spawnSync('docker',['exec',container,'pg_dump','-U','ipm_test','-d','ipm_test','-Fc'],{maxBuffer:10*1024*1024});assert.equal(dump.status,0,dump.stderr.toString());
  await pool.query('DROP DATABASE IF EXISTS ipm_restore_test');await pool.query('CREATE DATABASE ipm_restore_test');
  const restore=spawnSync('docker',['exec','-i',container,'pg_restore','-U','ipm_test','--dbname','ipm_restore_test','--single-transaction','--exit-on-error','--no-owner','--no-acl'],{input:dump.stdout,maxBuffer:10*1024*1024});assert.equal(restore.status,0,restore.stderr.toString());
- const {Pool}=require('pg'),restoredPool=new Pool({connectionString:url.replace(/ipm_test$/,'ipm_restore_test')});try{assert.equal(canonical(await Pg.load(restoredPool)),canonical(db));}finally{await restoredPool.end();}
+ const {Pool}=require('pg'),restoredPool=new Pool({connectionString:url.replace(/ipm_test$/,'ipm_restore_test')});try{assert.equal(canonical(await Pg.load(restoredPool)),canonical(db));const rows=await restoredPool.query("SELECT data FROM ipm_collections WHERE kind='__security_event'");assert.equal(rows.rowCount,1);assert.equal(rows.rows[0].data.backendVersion,'restore-fixture');assert.equal(rows.rows[0].data.account.id,'u');}finally{await restoredPool.end();}
  const restoredFiles=path.join(tmp,'restored-files');fs.cpSync(env.ETS_FILE_DIR,restoredFiles,{recursive:true});const file=db.objectAttachments[0];assert.equal(require('../production/files.cjs').digest(fs.readFileSync(path.join(restoredFiles,file.storageKey.slice(0,2),file.storageKey))),file.sha256);
  }finally{if(scanner)await new Promise(r=>scanner.close(r));await pool.end();fs.rmSync(tmp,{recursive:true,force:true});if(previous===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=previous;}
 });

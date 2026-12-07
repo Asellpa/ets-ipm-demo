@@ -11,6 +11,7 @@ The local demo remains available. The production candidate adds PostgreSQL persi
 - Users and administrators: **Help & guides** in the application, or [user guide](docs/guides/USER_GUIDE.md).
 - IT/deployment: [production operations](docs/PRODUCTION_OPERATIONS.md).
 - Recovery: [backup and restore](docs/RECOVERY.md).
+- System Administrator investigations: [private security-event history](docs/SECURITY_EVENTS.md).
 - Engineering scope and launch gates: [production readiness](docs/PRODUCTION_READINESS.md).
 - Earlier FRD/parity/QA documents are historical evidence, not current installation instructions. Their old test counts and demo-hosting descriptions do not establish production readiness.
 

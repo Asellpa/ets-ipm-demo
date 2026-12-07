@@ -30,6 +30,8 @@ const RequestSecurity=require('./request-security');
 const Records=require('./record-validation');
 const Assignment=require('./assignment-policy');
 const SERVER_VERSION=process.env.APP_VERSION||(()=>{try{return require('child_process').execFileSync('git',['rev-parse','--short','HEAD'],{cwd:ROOT,stdio:['ignore','pipe','ignore']}).toString().trim()}catch{return 'unversioned'}})();
+const SecurityEvents=require('./security-events');
+const securityEvents=SecurityEvents.create({dataDir:DATA,version:SERVER_VERSION,store,authMode:process.env.AUTH_MODE});
 
 if (!fs.existsSync(DATA)) fs.mkdirSync(DATA, { recursive: true });
 if (!store && process.env.NODE_ENV!=='production' && !fs.existsSync(DB) && fs.existsSync(SEED)) fs.copyFileSync(SEED, DB);
@@ -155,19 +157,21 @@ function workflowNotify(db,p,user,before){const instance=db.projectWorkflows[p.i
 let mutationQueue=Promise.resolve();
 async function handle(req,res){ let release;try{
   const u = new URL(req.url,'http://localhost');
-  if(!RequestSecurity.originAllowed(req))return send(res,403,{error:'Request origin is not allowed'});
+  if(!RequestSecurity.originAllowed(req)){if(req.securityEvent)req.securityEvent.reason='origin_rejected';return send(res,403,{error:'Request origin is not allowed'});}
   if(u.pathname.startsWith('/api/')&&!['GET','HEAD'].includes(req.method)){const previous=mutationQueue;mutationQueue=new Promise(resolve=>{release=resolve});await previous;}
 
-  if(process.env.AUTH_MODE==='proxy'&&['/api/login','/api/logout'].includes(u.pathname))return send(res,405,{error:'Use your company identity session to sign in or sign out'});
+  if(process.env.AUTH_MODE==='proxy'&&['/api/login','/api/logout'].includes(u.pathname)){if(req.securityEvent)req.securityEvent.reason='identity_managed_externally';return send(res,405,{error:'Use your company identity session to sign in or sign out'});}
   if(req.method==='POST'&&u.pathname==='/api/login'){
     const b=await body(req), db=read(), login=String(b.user||'').trim().toLowerCase(), uid=String(b.id||'').trim();
-    if(RequestSecurity.blocked(req,login))return send(res,429,{error:'Too many login attempts. Try again in 15 minutes.'},'application/json',{'Retry-After':'900'});
-    const user=db.users.find(x=>(String(x.username||'').toLowerCase()===login||String(x.name||'').toLowerCase()===login)&&String(x.userId||'')===uid);
-    if(!user||!user.active||!verifyPassword(b.password,user)){RequestSecurity.failed(req,login);return send(res,401,{error:'Invalid credentials or inactive account'});}RequestSecurity.succeeded(req,login);
+    const user=securityEvents.loginAccount(req,db,login,uid);await securityEvents.begin(req,db);
+    if(RequestSecurity.blocked(req,login)){req.securityEvent.reason='rate_limited';return send(res,429,{error:'Too many login attempts. Try again in 15 minutes.'},'application/json',{'Retry-After':'900'});}
+    if(!user||!user.active||!verifyPassword(b.password,user)){if(user&&!user.active)req.securityEvent.reason='inactive_account';else if(user&&(!user.passwordSalt||!/^([a-f0-9]{128})$/i.test(user.passwordHash||'')))req.securityEvent.reason='credential_unavailable';RequestSecurity.failed(req,login);return send(res,401,{error:'Invalid credentials or inactive account'});}RequestSecurity.succeeded(req,login);
+    req.securityEvent.actor=SecurityEvents.account(user);
     const token=crypto.randomBytes(32).toString('hex'); sessions.set(tokenKey(token),{userId:user.id,createdAt:Date.now(),lastActive:Date.now()}); user.lastLoginAt=now(); write(db);
     return send(res,200,{ok:true,user:user.name},'application/json',{'Set-Cookie':`ets_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${RequestSecurity.secureCookie(req)?'; Secure':''}`});
   }
   if(req.method==='POST'&&u.pathname==='/api/logout'){
+    const db=read(),user=currentUser(req,db);req.securityEvent.account=SecurityEvents.account(user);await securityEvents.begin(req,db,user);
     const t=cookies(req).ets_session; if(t)sessions.delete(tokenKey(t));
     return send(res,200,{ok:true},'application/json',{'Set-Cookie':'ets_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(RequestSecurity.secureCookie(req)?'; Secure':'')});
   }
@@ -175,6 +179,13 @@ async function handle(req,res){ let release;try{
   let A=null;
   if(u.pathname.startsWith('/api/')){ A=requireAuth(req,res); if(!A)return; }
   const db=A?.db, user=A?.user, ps=A?.permissions||{};
+  if(req.securityEvent)await securityEvents.begin(req,db,user);
+
+  if(u.pathname==='/api/admin/security-events'){
+    if(!isSystemAdmin(user))return send(res,403,{error:'System Administrator access required'});
+    if(req.method!=='GET')return send(res,405,{error:'Security events are read-only'});
+    return send(res,200,await securityEvents.list(u.searchParams));
+  }
 
   if(u.pathname==='/api/preferences'){
     const appearance=['light','dark','system'].includes(user.preferences?.appearance)?user.preferences.appearance:'system';
@@ -624,16 +635,32 @@ const server=http.createServer(async(req,res)=>{
  if(process.env.NODE_ENV==='production'){res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");}
  res.on('finish',()=>{if(process.env.NODE_ENV==='production')console.log(JSON.stringify({event:'http',requestId:req.requestId,method:req.method,status:res.statusCode,durationMs:Date.now()-started}));});
  const pathname=new URL(req.url,'http://localhost').pathname;
+ securityEvents.initialise(req,SecurityEvents.describe(req.method,pathname));
  if(pathname==='/health/live')return send(res,200,{status:'ok'});
- if(pathname==='/health/ready'){try{if(!ready)throw Error();if(store)await store.check();if(process.env.ETS_FILE_DIR)fs.accessSync(process.env.ETS_FILE_DIR,fs.constants.R_OK|fs.constants.W_OK);return send(res,200,{status:'ready'});}catch{return send(res,503,{status:'unavailable'});}}
+ if(pathname==='/health/ready'){try{if(!ready||!securityEvents.status())throw Error();if(store)await store.check();if(process.env.ETS_FILE_DIR)fs.accessSync(process.env.ETS_FILE_DIR,fs.constants.R_OK|fs.constants.W_OK);return send(res,200,{status:'ready'});}catch{return send(res,503,{status:'unavailable'});}}
  if(pathname==='/api/auth/config')return send(res,200,{mode:process.env.AUTH_MODE==='proxy'?'proxy':'local',signIn:'/oauth2/start?rd=%2F',signOut:'/oauth2/sign_out?rd=%2F'});
+ const flush=()=>{const response=res._pendingResponse;if(!response)throw Error('Missing response');res._bufferResponse=false;res.writeHead(response.code,response.headers);res.end(response.out);};
+ const run=async()=>{await handle(req,res);await securityEvents.complete(req,res);};
  try{
   if(pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(req.method))await body(req);
-  if(store&&pathname.startsWith('/api/')){res._bufferResponse=true;await store.run(res,()=>handle(req,res));const response=res._pendingResponse;if(!response)throw Error('Missing response');res._bufferResponse=false;res.writeHead(response.code,response.headers);res.end(response.out);}
+  if(store&&pathname.startsWith('/api/')){res._bufferResponse=true;await store.run(res,run);flush();}
+  else if(req.securityEvent){res._bufferResponse=true;await run();flush();}
   else await handle(req,res);
- }catch(e){res._bufferResponse=false;console.error(JSON.stringify({event:'transaction_error',requestId:req.requestId,code:e.code||e.name}));if(!res.headersSent)send(res,e.statusCode||(e instanceof SyntaxError?400:e.code==='23505'?409:503),{error:e.statusCode?e.message:e instanceof SyntaxError?'Invalid JSON request body':e.code==='23505'?'Record conflicts with an existing unique value':'Service unavailable. Retry later or contact your administrator.'});}
+ }catch(e){
+  console.error(JSON.stringify({event:'transaction_error',requestId:req.requestId,code:e.code||e.name}));
+  if(!res.headersSent){
+   res._bufferResponse=!!req.securityEvent;
+   send(res,e.statusCode||(e instanceof SyntaxError?400:e.code==='23505'?409:503),{error:e.statusCode?e.message:e instanceof SyntaxError?'Invalid JSON request body':e.code==='23505'?'Record conflicts with an existing unique value':'Service unavailable. Retry later or contact your administrator.'});
+   if(req.securityEvent){
+    // PostgreSQL may reject the commit after the handler selected a success.
+    // Report the original identity, never changes from a rolled-back account.
+    if(store){if(req.securityEvent.previousAccount)req.securityEvent.account=req.securityEvent.previousAccount;else if(req.securityEvent.type==='account_created')req.securityEvent.account=null;delete req.securityEvent.changedFields;}
+    req.securityEvent.finished=false;req.securityEvent.reason=e.statusCode===503?'logging_unavailable':'operation_failed';await securityEvents.complete(req,res);flush();
+   }
+  }
+ }
 });
 server.requestTimeout=30000;server.headersTimeout=15000;server.keepAliveTimeout=5000;
-async function start(){if(store)await store.check();ready=true;server.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log(`ETS IPM running on port ${server.address().port}`));}
+async function start(){if(store)await store.check();await securityEvents.started();ready=true;server.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log(`ETS IPM running on port ${server.address().port}`));}
 start().catch(e=>{console.error('Startup failed: '+e.message);process.exit(1);});
 for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{ready=false;server.close(async()=>{if(store)await store.close();process.exit(0);});setTimeout(()=>process.exit(1),15000).unref();});
