@@ -24,10 +24,10 @@ function clean(event){
 function describe(method,pathname){
  if(method==='POST'&&pathname==='/api/login')return {type:'login'};
  if(method==='POST'&&pathname==='/api/logout')return {type:'logout'};
- if(method==='POST'&&['/api/admin/users','/api/team'].includes(pathname))return {type:'account_created'};
+ if(method==='POST'&&['/api/admin/users','/api/users'].includes(pathname))return {type:'account_created'};
  let m=pathname.match(/^\/api\/admin\/users\/([^/]+)(?:\/(password|offboard))?$/);
  if(m){if(method==='PATCH'&&!m[2])return {type:'account_updated',targetId:m[1]};if(method==='POST'&&m[2])return {type:m[2]==='password'?'password_reset':'account_offboarded',targetId:m[1]};}
- m=pathname.match(/^\/api\/team\/([^/]+)$/);
+ m=pathname.match(/^\/api\/users\/([^/]+)$/);
  if(m&&['PATCH','DELETE'].includes(method))return {type:method==='PATCH'?'account_updated':'account_offboarded',targetId:m[1]};
  return null;
 }
