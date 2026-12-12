@@ -30,7 +30,7 @@ test('delegated user administration enforces protected accounts, scoped creation
    assert.equal((await call(delegate,'/admin/users/'+createdId,'PATCH',{name:'Created staff renamed',position:'Technical publications'})).status,200);
    assert.equal((await call(delegate,'/admin/users/'+workerId,'PATCH',{position:'Updated profile'})).status,200);
    for(const extra of [{profileId:'prof-admin'},{active:false},{password:'Unapproved secret'},{username:'other'},{email:'other@example.test'},{resourceEnabled:false},{permissions:{manageRoles:true}}])assert.equal((await call(delegate,'/admin/users/'+workerId,'PATCH',extra)).status,403,JSON.stringify(extra));
-   for(const extra of [{profileId:'prof-admin'},{profileId:'prof-user-admin'},{active:true},{passwordHash:'fake'},{resourceEnabled:false}])assert.equal((await call(delegate,'/admin/users','POST',{name:'Attack',username:'attack',userId:'attack',password:'Testing',profileId:'prof-tse',...extra})).status,403,JSON.stringify(extra));
+   for(const extra of [{profileId:'prof-admin'},{profileId:'prof-user-admin'},{username:'sysadmin'},{active:true},{passwordHash:'fake'},{resourceEnabled:false}])assert.equal((await call(delegate,'/admin/users','POST',{name:'Attack',username:'attack',userId:'attack',password:'Testing',profileId:'prof-tse',...extra})).status,403,JSON.stringify(extra));
    assert.equal((await call(delegate,'/admin/users','POST',{name:'Bad capacity',username:'badcap',userId:'badcap',password:'Testing',profileId:'prof-tse',capacity:-8})).status,422);
    assert.equal((await call(delegate,'/admin/users','POST',{name:'Duplicate',username:'created',userId:'duplicate',password:'Testing',profileId:'prof-tse'})).status,409);
   });

@@ -23,7 +23,7 @@ function only(b,keys){if(Object.keys(b).some(k=>!keys.includes(k)))fail(403,'Thi
 function validIdentity(db,b,target,identityEmailError){
  textFields(b,['name','username','userId','email','position']);
  for(const k of ['name','username','userId'])if(Object.hasOwn(b,k)&&!b[k].trim())fail(422,'Name, username and User ID cannot be blank');
- const next={...target,...b};
+ const next={...target,...b};if(String(next.username||'').trim().toLowerCase()==='sysadmin')fail(403,'The system administrator username is reserved');
  if(db.users.some(x=>x.id!==target?.id&&(String(x.username||'').trim().toLowerCase()===String(next.username||'').trim().toLowerCase()||String(x.userId||'').trim()===String(next.userId||'').trim())))fail(409,'Username or User ID already exists');
  if(next.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email))fail(422,'Enter a valid email address');
  const error=identityEmailError(db,b,target?.id);if(error)fail(422,error);
