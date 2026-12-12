@@ -280,5 +280,20 @@
       "History starts when this feature is installed. Earlier failures and offline file edits cannot be reconstructed. Passwords, hashes, session tokens and request bodies are not retained.",
       "Preserve the private history and backups when investigating. Ordinary demo cleanup retains security events."
     ]
+  },
+  {
+    "id": "delegated-users",
+    "title": "Delegate staff account administration",
+    "category": "Administration",
+    "summary": "Let a trusted staff coordinator maintain ordinary accounts while administrators control sensitive changes.",
+    "steps": [
+      "An administrator opens Manage Users, edits the chosen person and selects Delegated User Administrator as the role profile. Save the user. Assignment is manual; no Tech Pub account is changed automatically. The standard role includes staff administration only. If someone also needs project duties, an administrator can create a business profile with the Delegated user administration capability and the required business permissions; do not enable Manage Users for a limited coordinator.",
+      "Under Manage Users → Delegated administration → Delegated access, select the ordinary staff roles that coordinators may use for new accounts. TSE/JTSE is the initial choice. Privileged roles are excluded. Clearing every choice prevents new-account creation.",
+      "The coordinator opens Manage Users → Staff accounts to create accounts with an allowed role, or update names, positions and configured profile values for ordinary staff. Administrator accounts, privileged accounts and the coordinator’s own account are protected. Existing login details and capacity cannot be changed here.",
+      "Use Request account change for offboarding, reactivation, existing role changes, login-identity changes or a password reset. Enter a reason. No change takes effect yet. In company sign-in mode passwords remain with the company identity provider.",
+      "For visibility changes, open Field visibility requests. Choose a user-profile field to archive or restore, or a project-workflow field and staff role. For project fields choose Hidden, Read only or Follow object permissions and explicitly choose whether matching existing project fields should be updated. Existing values and workflow structure are preserved.",
+      "An administrator opens Manage Users → Delegated administration → Approval queue, reviews the exact change, supplies a decision reason and approves or rejects it. Password-reset approvals require the administrator to enter the replacement password; it is not stored in the request. Requests cannot be self-approved and expire after seven days. If the account, configuration or requester access changed, reject the stale request and ask for a new one.",
+      "The requester can review their own requests; administrators can review all requests. Notifications and history record requests and decisions. Access-related account changes revoke the affected local sessions. Cloudflare Access and SharePoint permissions are managed separately; creating an app account does not grant access to those services."
+    ]
   }
 ]

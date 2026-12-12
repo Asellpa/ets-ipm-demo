@@ -1,4 +1,5 @@
 export const permissionLabels:Record<string,{label:string;help:string}> = {
+manageStaffAccounts:{label:"Delegated user administration",help:"Maintain ordinary staff profiles and create accounts using administrator-approved roles. Administrator and own accounts are protected. Offboarding, reactivation, existing role/login changes, password resets and field visibility changes require separate administrator approval. Does not grant project or commercial access."},
 manageClientContacts:{label:"Manage client contacts",help:"Create, edit and archive focal contacts. Requires View Client Profiles; client company administration is a separate permission."},
 manageCapacityWarnings:{label:"Review capacity warnings",help:"Review all staff capacity warnings and resolve them with a reason after the overbooking conflict is fixed. Checklist ticks cannot clear these warnings."},
 manageBusinessRoles:{label:"Manage business roles",help:"Configure business permissions within your own access. Sysadmin and administrator profiles stay protected."},
@@ -78,7 +79,7 @@ reviewChecklists:{label:"Review Shift Checklists",help:"Read drafts, submissions
   },
   "manageTeam": {
     "label": "Manage Team Roster",
-    "help": "Maintain operational team roster."
+    "help": "Maintain position and daily capacity. Account activation, offboarding and identity changes require separate user administration access."
   },
   "manageSettings": {
     "label": "Manage System Settings",
@@ -86,7 +87,7 @@ reviewChecklists:{label:"Review Shift Checklists",help:"Read drafts, submissions
   },
   "manageUsers": {
     "label": "Manage Users",
-    "help": "Create, activate, reset and offboard accounts."
+    "help": "Full account access administration: create accounts, assign roles, change login details, reset passwords and offboard eligible users. Use Delegated user administration for approval-controlled staff maintenance."
   },
   "manageRoles": {
     "label": "Manage Roles",

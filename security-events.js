@@ -1,6 +1,6 @@
 // Private security history. Only explicitly selected server metadata is retained.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const TYPES=['backend_started','login','logout','account_created','account_updated','account_offboarded','password_reset'];
+const TYPES=['backend_started','login','logout','account_created','account_updated','account_offboarded','password_reset','administration_request','administration_decision','delegation_policy_updated'];
 const OUTCOMES=['attempt','success','failure','blocked'];
 const REASONS=['accepted','invalid_password','credential_unavailable','unknown_account','user_id_mismatch','inactive_account','rate_limited','origin_rejected','identity_managed_externally','request_rejected','operation_failed','logging_unavailable'];
 const FIELDS=['name','username','userId','email','position','profileId','capacity','active','profileDetails'];
@@ -22,6 +22,9 @@ function clean(event){
  return result;
 }
 function describe(method,pathname){
+ if(method==='POST'&&pathname==='/api/user-administration/requests')return {type:'administration_request'};
+ if(method==='POST'&&/^\/api\/user-administration\/requests\/[^/]+\/decision$/.test(pathname))return {type:'administration_decision'};
+ if(method==='PUT'&&pathname==='/api/user-administration/policy')return {type:'delegation_policy_updated'};
  if(method==='POST'&&pathname==='/api/login')return {type:'login'};
  if(method==='POST'&&pathname==='/api/logout')return {type:'logout'};
  if(method==='POST'&&['/api/admin/users','/api/users'].includes(pathname))return {type:'account_created'};
