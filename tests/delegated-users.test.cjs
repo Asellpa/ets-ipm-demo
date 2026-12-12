@@ -58,6 +58,7 @@ test('delegated user administration enforces protected accounts, scoped creation
    assert.equal((await decide(r)).status,200);assert.equal((await call(workerSession,'/bootstrap')).status,401);assert.equal((await decide(r)).status,409);
    const rejected=await ask('offboard',workerId);assert.equal((await decide(rejected,'reject')).status,200);await login('Worker');
    const saved=JSON.parse(fs.readFileSync(file));const approved=saved.userAdministrationRequests.find(x=>x.id===r.id);assert.equal(approved.requesterId,delegateId);assert.equal(approved.decidedById,adminId);assert.equal(approved.status,'Approved');assert.ok(saved.audit.some(a=>a.entityId===r.id&&a.actorId===adminId));
+   const security=fs.readFileSync(path.join(dir,'security-events.jsonl'),'utf8').trim().split('\n').map(s=>JSON.parse(s));const event=security.find(e=>e.type==='administration_decision'&&e.outcome==='success'&&e.account?.id===offboardId);assert.equal(event.previousAccount.active,true);assert.equal(event.account.active,false);assert.equal(event.actor.id,adminId);
    const reactivate=await ask('activate',offboardId);assert.equal((await decide(reactivate)).status,200);await login('Offboard staff');
   });
   await t.test('passwords remain out of requests and logs; stale account approvals and lost requester permission fail closed',async()=>{

@@ -93,6 +93,7 @@ async function handle(ctx){
   if(!approver){send(res,403,{error:'Only an administrator can approve or reject requests'});return true;}
   if(req.method!=='POST'){send(res,405,{error:'Use POST'});return true;}
   const current=requests(db).find(r=>r.id===decision[1]);if(!current)fail(404,'Request not found');
+  const previousTarget=db.users.find(u=>u.id===current.targetId);if(previousTarget&&req.securityEvent){req.securityEvent.account=Security.account(previousTarget);req.securityEvent.previousAccount=Security.account(previousTarget);}
   const b=await body(req);only(b,['decision','reason','password']);if(!['approve','reject'].includes(b.decision))fail(422,'Choose approve or reject');const decisionReason=reason(b.reason);
   if(current.status!=='Pending')fail(409,'This request has already been decided');if(current.requesterId===user.id)fail(403,'You cannot decide your own request');
   if(Object.hasOwn(b,'password')&&(current.kind!=='reset_password'||b.decision!=='approve'))fail(422,'A password is accepted only when approving a password reset');
