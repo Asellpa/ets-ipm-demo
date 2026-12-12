@@ -42,6 +42,14 @@ test('delegated user administration enforces protected accounts, scoped creation
    for(const [route,method,body] of [[`/admin/users/${workerId}/offboard`,'POST',{}],[`/admin/users/${workerId}/password`,'POST',{password:'Unapproved secret'}],[`/users/${workerId}`,'DELETE',{}],[`/users/${workerId}`,'PATCH',{active:false}],['/users','POST',{name:'Bypass'}],['/admin/profiles','POST',{name:'Bypass',permissions:{manageUsers:true}}],['/user-fields','PUT',{fields:[]}],['/field-config','PUT',{}],['/workflow-config','PUT',{}],['/register-config','PUT',{}]])assert.equal((await call(delegate,route,method,body)).status,403,route);
    const worker=await login('Worker');assert.equal((await call(worker,'/user-administration/requests')).status,403);
   });
+  await t.test('combining roster access with delegation still cannot bypass account approval',async()=>{
+   const profiles=(await call(admin,'/admin/profiles')).data.profiles,base=profiles.find(p=>p.id==='prof-tse').permissions;
+   const role=(await call(admin,'/admin/profiles','POST',{name:'Roster coordinator',permissions:{...base,manageStaffAccounts:true,manageTeam:true}})).data.id;
+   await create('Roster coordinator',role);const cookie=await login('Roster coordinator');
+   assert.equal((await call(cookie,'/users/'+workerId,'PATCH',{position:'Roster update',capacity:7})).status,200);
+   for(const patch of [{active:false},{email:'hijack@example.test'},{name:'Spoofed identity'}])assert.equal((await call(cookie,'/users/'+workerId,'PATCH',patch)).status,403);
+   assert.equal((await call(cookie,'/users/'+workerId,'DELETE')).status,403);assert.equal((await call(cookie,'/users','POST',{name:'Bypass'})).status,403);
+  });
   await t.test('approval is independent, audited, persistent and exactly once; rejection changes nothing',async()=>{
    offboardId=await create('Offboard staff');const workerSession=await login('Offboard staff'),r=await ask('offboard',offboardId);
    assert.equal((await call(workerSession,'/bootstrap')).status,200,'request must not disable login');
@@ -73,6 +81,12 @@ test('delegated user administration enforces protected accounts, scoped creation
    const meta=(await call(freshDelegate,'/user-administration')).data,w=meta.fieldCatalog.workflows[0],n=w.nodes.find(n=>n.fields.length),f=n.fields[0];const pr=await call(freshDelegate,'/user-administration/requests','POST',{kind:'project_field_visibility',payload:{workflowId:w.id,nodeId:n.id,fieldId:f.id,profileId:'prof-tse',access:'hidden',applyExisting:false},reason:'Protect this field'});assert.equal(pr.status,201,JSON.stringify(pr.data));
    assert.notEqual((await call(admin,'/field-config')).data.workflows[0].nodes.find(x=>x.id===n.id).fields.find(x=>x.id===f.id).permissions['prof-tse'],'hidden');assert.equal((await decide(pr.data.request)).status,200);
    assert.equal((await call(admin,'/field-config')).data.workflows[0].nodes.find(x=>x.id===n.id).fields.find(x=>x.id===f.id).permissions['prof-tse'],'hidden');
+   const project=(await call(admin,'/projects','POST',{type:'commercial',workflowId:w.id,title:'Preserve configured workflow'})).data.project;
+   const original=JSON.parse(fs.readFileSync(file)).projectWorkflows[project.id],values=JSON.stringify(original.states),nodeOrder=original.nodes.map(n=>n.id);
+   const existing=await call(freshDelegate,'/user-administration/requests','POST',{kind:'project_field_visibility',payload:{workflowId:w.id,nodeId:n.id,fieldId:f.id,profileId:'prof-tse',access:'view',applyExisting:true},reason:'Apply read-only access consistently'});assert.equal(existing.status,201);assert.equal((await decide(existing.data.request)).status,200);
+   const saved=JSON.parse(fs.readFileSync(file)).projectWorkflows[project.id];assert.equal(JSON.stringify(saved.states),values);assert.deepEqual(saved.nodes.map(n=>n.id),nodeOrder);assert.equal(saved.nodes.find(x=>x.id===n.id).fields.find(x=>x.id===f.id).permissions['prof-tse'],'view');
+   const stale=await call(freshDelegate,'/user-administration/requests','POST',{kind:'profile_field_visibility',payload:{fieldId:'field-data',active:true},reason:'Restore profile field'});assert.equal(stale.status,201);
+   fields=(await call(admin,'/user-fields')).data;assert.equal((await call(admin,'/user-fields','PUT',{fields:fields.fields.map(f=>({...f,label:'Renamed field'})),expectedVersion:fields.version})).status,200);assert.equal((await decide(stale.data.request)).status,409);assert.equal((await decide(stale.data.request,'reject')).status,200);
    const exported=(await call(system,'/export.json')).data;assert.equal(exported.userAdministrationRequests,undefined);assert.equal(exported.profiles,undefined);
   });
  }finally{if(server.exitCode===null&&server.signalCode===null){server.kill();await new Promise(r=>server.once('exit',r));}fs.rmSync(dir,{recursive:true,force:true})}

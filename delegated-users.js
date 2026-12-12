@@ -99,7 +99,8 @@ async function handle(ctx){
   const next=structuredClone(db),record=requests(next).find(r=>r.id===current.id),target=next.users.find(u=>u.id===record.targetId);let revoke=false,changedFields=[];
   if(b.decision==='approve'){
    const requester=next.users.find(u=>u.id===record.requesterId&&u.active);if(!requester||!isDelegate(permissions(next,requester)))fail(409,'Requester no longer has delegated administration access');if(record.expiresAt<=now())fail(409,'This request expired. Submit a new request.');
-   const validated=describeRequest(next,{kind:record.kind,targetId:record.targetId,payload:record.payload,reason:record.reason},requester,WF,identityEmailError);if(validated.fingerprint!==record.fingerprint)fail(409,'The account or field configuration changed. Reject this request and ask for a fresh request.');
+   const currentVersion=record.targetId?(target?accountVersion(target):'missing'):record.kind==='profile_field_visibility'?Config.configVersion(Config.fields(next)):require('./field-configuration').version(next);if(currentVersion!==record.fingerprint)fail(409,'The account or field configuration changed. Reject this request and ask for a fresh request.');
+   describeRequest(next,{kind:record.kind,targetId:record.targetId,payload:record.payload,reason:record.reason},requester,WF,identityEmailError);
    if(record.kind==='reset_password'){
     if(typeof b.password!=='string'||b.password.length<6)fail(422,'Administrator must supply a new password of at least 6 characters');Object.assign(target,hashPassword(b.password));target.passwordChangedAt=now();revoke=true;changedFields=['password'];
    }else if(record.kind==='offboard'||record.kind==='activate'){

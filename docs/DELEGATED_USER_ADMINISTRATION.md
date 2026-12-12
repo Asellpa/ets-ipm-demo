@@ -6,7 +6,7 @@ Administrators can add the same capability to a custom business profile when a c
 
 ## Boundaries
 
-- Delegated users can create active accounts using ordinary roles explicitly selected by an administrator. Initially only TSE/JTSE is allowed; administrators may choose other ordinary profiles or disable creation by clearing the list.
+- Delegated users can create active accounts using ordinary roles explicitly selected by an administrator. Initially only TSE/JTSE is allowed; administrators may choose other ordinary profiles or disable creation by clearing the list. Local account creation lets the coordinator set initial credentials; selecting an allowed role delegates provisioning at that access level. Prefer company identity when independent ownership verification is required.
 - Roles granting user administration, delegated administration, business/system-role administration or settings administration are never eligible for delegated assignment. Changes to a role's permissions are checked again on every operation.
 - Administrator, privileged, administration-only and the coordinator's own accounts are protected. Ordinary account names, positions and configured profile values may be updated directly. Existing login identity, roles, status, passwords and capacity cannot be changed through this form.
 - Offboarding, reactivation, existing role/login changes, password resets and profile/project-field visibility changes require an independent Admin or Sysadmin decision.
