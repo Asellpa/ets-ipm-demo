@@ -6,6 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
+  windows-maintenance:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Windows backup, ACLs and isolated restore checks
+        run: node --test tests/demo-backup.test.cjs
+      - name: Check Windows security collector in Windows PowerShell
+        run: powershell.exe -NoProfile -NonInteractive -File scripts/check-windows-security.ps1
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -31,6 +44,10 @@ jobs:
         run: npm ci
       - name: Install React dependencies
         run: npm ci --prefix react
+      - name: Dependency vulnerability checks
+        run: |
+          npm audit --audit-level=high
+          npm audit --prefix react --audit-level=high
       - name: TypeScript and production build
         run: npm --prefix react run build
       - name: ESLint

@@ -16,6 +16,7 @@
     "db:verify": "node production/scripts/database.cjs verify",
     "test:production": "node --test tests/production*.test.cjs",
     "demo:clear": "node scripts/clear-demo-projects.cjs",
+    "demo:backup": "node scripts/backup-demo.cjs",
     "qa:performance": "node tests/performance-smoke.cjs"
   },
   "devDependencies": {

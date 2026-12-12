@@ -11,6 +11,12 @@ snapshots do not contain newly introduced security history. See
 [security events](SECURITY_EVENTS.md). In PostgreSQL, security history is included
 in the normal database dump but excluded from ordinary user-facing data exports.
 
+The Windows JSON demo now has `npm run demo:backup` and read-only
+`npm run demo:backup -- --verify SNAPSHOT_DIRECTORY`. Follow the
+[demo maintenance procedure](DEMO_MAINTENANCE.md): stop the backend first and keep
+an encrypted off-device copy. A successful synthetic restore test does not verify
+that the operator has created a usable live-data backup on the hosting laptop.
+
 Use an off-host restic repository controlled by the company, with separate protected credentials and an independently retained repository password. Encrypt production disks and backups; restrict backup access because they contain more than ordinary role-filtered exports. If the platform supports immutable retention, configure it with recovery rights separated from the app account.
 
 `production/scripts/backup.sh` uses pg_dump custom format and restic encrypted backup for the dump and the full private file directory. Files are immutable and no automatic garbage collection runs, so a completed dump's referenced files remain present while backup runs. The script does not back up environment secrets, identity-provider state or ingress configuration: protect those separately using IT's secret/configuration recovery process.

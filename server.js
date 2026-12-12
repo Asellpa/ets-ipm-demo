@@ -661,6 +661,6 @@ const server=http.createServer(async(req,res)=>{
  }
 });
 server.requestTimeout=30000;server.headersTimeout=15000;server.keepAliveTimeout=5000;
-async function start(){if(store)await store.check();await securityEvents.started();ready=true;server.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log(`ETS IPM running on port ${server.address().port}`));}
+async function start(){if(store)await store.check();await securityEvents.started();ready=true;server.listen(PORT,process.env.HOST||(process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1'),()=>console.log(`ETS IPM running on port ${server.address().port}`));}
 start().catch(e=>{console.error('Startup failed: '+e.message);process.exit(1);});
 for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{ready=false;server.close(async()=>{if(store)await store.close();process.exit(0);});setTimeout(()=>process.exit(1),15000).unref();});
