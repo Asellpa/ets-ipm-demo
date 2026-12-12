@@ -3,7 +3,7 @@ const PERMS = ['manageClientContacts','manageCapacityWarnings','manageBusinessRo
   'viewCommercial','createCommercial','viewCommercialFields','viewRFQEngineering','createEER',
   'editProjects','deleteProjects','createTasks','assignTasks','updateActualMH','raiseEscalations',
   'viewCapacity','manageLeave','viewReports','exportData','importData','viewAudit','manageTeam',
-  'manageSettings','manageUsers','manageStaffAccounts','manageRoles','manageFeedback'
+  'manageSettings','manageUsers','manageRoles','manageFeedback'
 ];
 const fullPermissions = () => Object.fromEntries(PERMS.map(k => [k, true]));
 const DEFAULT_PROFILES = [
@@ -27,8 +27,7 @@ const DEFAULT_PROFILES = [
     editProjects:false, deleteProjects:false, createTasks:false, assignTasks:false, updateActualMH:true, raiseEscalations:true,
     viewCapacity:true, manageLeave:false, viewReports:false, exportData:false, importData:false, viewAudit:false, manageTeam:false,
     manageSettings:false, manageUsers:false, manageRoles:false
-  }},
-  { id:'prof-user-admin', name:'Delegated User Administrator', description:'Maintain ordinary staff accounts using administrator-approved roles; sensitive changes require administrator approval. No commercial access is included.', permissions:{manageStaffAccounts:true} }
+  }}
 ];
 DEFAULT_PROFILES.find(p=>p.id==='prof-ltse').permissions={...DEFAULT_PROFILES.find(p=>p.id==='prof-ltse').permissions,viewClients:true,manageClients:false,manageClientContacts:true,manageCalendar:true,manageTime:true,manageCapacityWarnings:true};
 DEFAULT_PROFILES.find(p=>p.id==='prof-senior').permissions={...DEFAULT_PROFILES.find(p=>p.id==='prof-senior').permissions,manageClientContacts:true,manageCalendar:true,manageTime:true,manageCapacityWarnings:true};
