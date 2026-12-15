@@ -1,5 +1,7 @@
 # ETS IPM demo — pending work tracker
 
+For the current consolidated demo queue, see [DEMO_BACKLOG.md](DEMO_BACKLOG.md), reviewed 15 December 2026. The dated entries below remain historical evidence and do not individually describe today's release status.
+
 Current production status: [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), 6 November 2026. Entries below are chronological engineering history and may be superseded.
 
 Original tracker date: 23 October 2026. Branch: `react-migration`. Owner: unassigned unless noted.
