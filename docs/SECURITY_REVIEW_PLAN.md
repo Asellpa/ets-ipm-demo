@@ -4,6 +4,8 @@ Updated: 17 December 2026. This combines the original 18-item security list, the
 
 This is a retained review plan, not a vulnerability report or evidence that controls have passed. The application baseline when this plan was recorded is `a90ece66fef297f35137c48e5929222673e4e742`. Functional regression results do not replace security assessment or verification of the Windows/Cloudflare deployment.
 
+See the [findings register](SECURITY_REVIEW_RESULTS.md) for scoped results and outstanding work. The priorities here remain the original checklist.
+
 ## Priorities and evidence
 
 - **P0:** first review batch: identity, authorisation, secrets and compromise of the host or sensitive records.

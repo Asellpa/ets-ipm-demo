@@ -10,7 +10,7 @@ The local demo remains available. The production candidate adds PostgreSQL persi
 
 - Codex continuation: [engineering handover](docs/CODEX_HANDOVER.md).
 - Current demo queue: [demo backlog](docs/DEMO_BACKLOG.md).
-- Planned security assessment: [security review plan](docs/SECURITY_REVIEW_PLAN.md).
+- Security assessment [plan](docs/SECURITY_REVIEW_PLAN.md) and [review results](docs/SECURITY_REVIEW_RESULTS.md).
 
 - Users and administrators: **Help & guides** in the application, or [user guide](docs/guides/USER_GUIDE.md).
 - IT/deployment: [production operations](docs/PRODUCTION_OPERATIONS.md).
@@ -40,7 +40,9 @@ Open http://localhost:5175. The frontend proxies API calls to the backend on 517
 
 Local development uses `data/db.json` (or `ETS_DATA_DIR`) unless DATABASE_URL is configured. Keep existing data. **Do not run setup:demo on an environment containing records you want to retain.** It is a deliberate demo reset command, not installation or upgrade.
 
-No shared credentials are provided in this guide. Obtain named access from the administrator. Local seed data is synthetic and must not be deployed as production accounts.
+Obtain named access from the administrator. Local sign-in requires a configured password. Existing password hashes are preserved. Before an update, confirm that an authorised administrator has a unique working credential. A previously saved demo password remains valid until deliberately changed.
+
+For a **new disposable development directory only**, the synthetic seed has no shared sign-in. Start and stop the backend once in that empty directory using `ETS_DATA_DIR` and a copy of `data/seed.json`. Keep the same directory setting for the interactive one-time `npm run setup:demo` and subsequent startup. This command clears project work. Never use it for existing demo data or as a password recovery tool. Use the new administrator account to provision individual access. Automated tests prepare their own temporary credentials.
 
 ### Clean demo handover
 
@@ -58,11 +60,12 @@ The backup path is printed; keep it protected until handover is accepted. ShareP
 
 ```powershell
 npm run qa:react
+node --test react/tests/preview.test.mjs
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Browser/API tests use isolated synthetic data; stop local servers on 5174/5175 before browser QA. PostgreSQL integration tests require an explicitly configured **isolated** test database; see production operations. Tests do not authorise deployment or prove regulatory compliance.
+Browser/API tests use isolated synthetic data; stop local servers on 5174/5175 before browser QA. PostgreSQL integration tests require an explicitly configured **isolated** test database; see the [isolated validation instructions](docs/SECURITY_REVIEW_RESULTS.md#repeatable-validation). Tests do not authorise deployment or prove regulatory compliance.
 
 ## Production
 

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { compatibleWorkflows, eligibleTypes, type Template } from '../workflow-catalog';
 import { request, type Project } from '../api';
 
 type Field = { key: string; label: string; kind?: 'date' | 'textarea' };
@@ -37,13 +38,13 @@ export default function ProjectEditor({
   canCommercial,
   canEer,
   canViewCommercialFields,
-  clients=[],
+  clients = [],
   onSaved,
   onCancel,
   onConfigure,
 }: {
-  users: {id:string;name:string}[];
-  clients?:{id:string;name:string}[];
+  users: { id: string; name: string }[];
+  clients?: { id: string; name: string }[];
   project?: Project;
   initialType?: string;
   canCommercial: boolean;
@@ -56,15 +57,27 @@ export default function ProjectEditor({
   const [catalog, setCatalog] = useState<{
     protocolVersion?: number;
     defaultManagerId?: string;
-    projectTypes?: { id: string; name:string;kind:string;active:boolean;workflowId: string }[];
-    workflows: { id: string; name: string; projectType?: string; description?: string }[];
+    projectTypes?: {
+      id: string;
+      name: string;
+      kind: string;
+      active: boolean;
+      workflowId: string;
+    }[];
+    workflows: Template[];
     managers: { id: string; name: string }[];
   }>({ workflows: [], managers: [] });
+  const [dirty, setDirty] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [workflowId, setWorkflowId] = useState(project?.workflowId || '');
   const [managerId, setManagerId] = useState(project?.managerId || '');
   const [supervisorId, setSupervisorId] = useState(project?.supervisorId || '');
-  const createType = useRef(project?.projectTypeId || project?.type || initialType || (canCommercial ? 'commercial' : 'internal_eer'));
+  const initial =
+    project?.projectTypeId ||
+    project?.type ||
+    initialType ||
+    (canCommercial ? 'commercial' : 'internal_eer');
+  const [type, setType] = useState(initial);
   const existing = Boolean(project);
   useEffect(() => {
     let active = true;
@@ -78,8 +91,10 @@ export default function ProjectEditor({
           setCatalog(result);
           setLoaded(true);
           if (!existing) {
-            const eligible=(result.projectTypes||[]).filter(t=>t.active!==false&&((t.kind||t.id)==='commercial'?canCommercial:canEer));
-            const selected=eligible.find(t=>t.id===createType.current)||eligible[0];createType.current=selected?.id||'';setType(createType.current);setWorkflowId(selected?.workflowId||'');
+            const eligible = eligibleTypes(result.projectTypes || [], canCommercial, canEer);
+            const selected = eligible.find((t) => t.id === initial) || eligible[0];
+            setType(selected?.id || '');
+            setWorkflowId(selected?.workflowId || '');
             setManagerId(result.defaultManagerId || '');
           }
         }
@@ -90,10 +105,19 @@ export default function ProjectEditor({
     return () => {
       active = false;
     };
-  }, [existing,canCommercial,canEer]);
-  const [type, setType] = useState(
-    createType.current,
-  );
+  }, [existing, initial, canCommercial, canEer]);
+  const projectTypes = project
+    ? catalog.projectTypes || []
+    : eligibleTypes(catalog.projectTypes || [], canCommercial, canEer);
+  const selectedType = projectTypes.find((t) => t.id === type);
+  const kind = selectedType?.kind || project?.type || type;
+  const choices = compatibleWorkflows(catalog.workflows, kind);
+  const selected = choices.find((w) => w.id === workflowId);
+  const preview = selected?.preview;
+  const validLead = Boolean(managerId || supervisorId);
+  function leave(action: () => void) {
+    if (!dirty || window.confirm('Discard unsaved project details?')) action();
+  }
   const [values, setValues] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {
       title: project?.title || '',
@@ -123,13 +147,15 @@ export default function ProjectEditor({
     try {
       if (values.startDate && values.edd && values.edd < values.startDate)
         throw new Error('Expected delivery date cannot precede start date');
-      if (!loaded || (!catalog.workflows.some((w) => w.id === workflowId) && !project))
+      if (!loaded || (!selected && !project))
         throw new Error('Select an existing workflow before creating a project');
-      if (!managerId && !supervisorId)
-        throw new Error('Assign a project manager or supervisor for parent sign-off');
+      if (!validLead) throw new Error('Assign a project manager or supervisor for parent sign-off');
       const payload: Record<string, string> = {
-        type:catalog.projectTypes?.find(t=>t.id===type)?.kind||type,projectTypeId:type,
-        ...(!project||!project.fieldAccess?.title||project.fieldAccess.title==='edit'?{title:values.title.trim()||'Untitled project'}:{}),
+        type: kind,
+        projectTypeId: type,
+        ...(!project || !project.fieldAccess?.title || project.fieldAccess.title === 'edit'
+          ? { title: values.title.trim() || 'Untitled project' }
+          : {}),
         ...(!project
           ? { workflowId, managerId, supervisorId }
           : {
@@ -140,16 +166,16 @@ export default function ProjectEditor({
       if (
         project &&
         project.workflowSchemaVersion !== 3 &&
-        (canViewCommercialFields || type !== 'commercial')
+        (canViewCommercialFields || kind !== 'commercial')
       )
         payload.stage = values.stage;
       for (const field of project && project.workflowSchemaVersion !== 3 ? fields : [])
-        if (field.key !== 'status' || canViewCommercialFields || type !== 'commercial')
+        if (field.key !== 'status' || canViewCommercialFields || kind !== 'commercial')
           payload[field.key] = values[field.key] || '';
       if (
         project &&
         project.workflowSchemaVersion !== 3 &&
-        type === 'commercial' &&
+        kind === 'commercial' &&
         canViewCommercialFields
       )
         for (const field of pricingFields) payload[field.key] = values[field.key] || '';
@@ -165,96 +191,147 @@ export default function ProjectEditor({
     }
   }
   return (
-    <form className="panel editor" onSubmit={(e) => void submit(e)}>
+    <form
+      className="panel editor project-entry"
+      data-unsaved={dirty || undefined}
+      onChange={() => setDirty(true)}
+      onSubmit={(e) => void submit(e)}
+    >
       <h2>{project ? 'Edit project' : 'Create project'}</h2>
-      <label>
-        Project type
-        <select
-          aria-label="Project type"
-          disabled={Boolean(project)}
-          value={type}
-          onChange={(e) => {
-            createType.current = e.target.value;
-            setType(e.target.value);
-            setWorkflowId(
-              catalog.projectTypes?.find((t) => t.id === e.target.value)?.workflowId || '',
-            );
-          }}
-        >
-          {(catalog.projectTypes||[]).filter(t=>(t.active!==false||existing&&t.id===type)&&((t.kind||t.id)==='commercial'?canCommercial:canEer)).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </label>
-      <label>
-        Workflow
-        <select
-          aria-label="Workflow"
-          required
-          disabled={Boolean(project) || !loaded}
-          value={workflowId}
-          onChange={(e) => setWorkflowId(e.target.value)}
-        >
-          <option value="">Select an existing workflow</option>
-          {project?.workflowId && !catalog.workflows.some((w) => w.id === project.workflowId) && (
-            <option value={project.workflowId}>Saved project workflow</option>
+      <div className={project ? '' : 'project-entry-layout'}>
+        <fieldset disabled={busy} className="project-inputs">
+          <label className="record-name">
+            Record name (optional)
+            <input
+              maxLength={200}
+              disabled={!!project?.fieldAccess?.title && project.fieldAccess.title !== 'edit'}
+              value={values.title}
+              onChange={(e) => set('title', e.target.value)}
+            />
+          </label>
+          <label>
+            Project type
+            <select
+              aria-label="Project type"
+              disabled={existing || !loaded}
+              value={type}
+              onChange={(e) => {
+                const next = projectTypes.find((t) => t.id === e.target.value);
+                setType(e.target.value);
+                setWorkflowId(next?.workflowId || '');
+              }}
+            >
+              {projectTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Workflow
+            <select
+              aria-label="Workflow"
+              required
+              disabled={existing || !loaded || !choices.length}
+              value={selected || project ? workflowId : ''}
+              onChange={(e) => setWorkflowId(e.target.value)}
+            >
+              {!selected && (
+                <option value={project?.workflowId || ''}>
+                  {!project
+                    ? 'Select a workflow'
+                    : project.workflowId
+                      ? 'Saved project workflow'
+                      : 'No workflow attached'}
+                </option>
+              )}
+              {choices.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="workflow-note">
+            Choose a manager or supervisor for sign-off. You can assign both.
+          </p>
+          <label>
+            Project manager
+            <select
+              aria-label="Project manager"
+              disabled={!loaded}
+              value={managerId}
+              onChange={(e) => setManagerId(e.target.value)}
+            >
+              <option value="">Unassigned</option>
+              {catalog.managers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Project supervisor
+            <select
+              aria-label="Project supervisor"
+              disabled={!loaded}
+              value={supervisorId}
+              onChange={(e) => setSupervisorId(e.target.value)}
+            >
+              <option value="">Unassigned</option>
+              {catalog.managers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {loaded && !catalog.managers.length && (
+            <p role="alert">Ask an administrator to add an eligible project lead.</p>
           )}
-          {catalog.workflows.filter(w=>!w.projectType||w.projectType===(catalog.projectTypes?.find(t=>t.id===type)?.kind||type)).map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {catalog.workflows.find(w=>w.id===workflowId)?.description&&<p className="field-help">{catalog.workflows.find(w=>w.id===workflowId)?.description}</p>}
-      <p className="field-help">
-        Create the record here, then fill in its configured object pages. All workflow fields start
-        blank. Each parent requires manager or supervisor sign-off.
-      </p>
-      <label>
-        Project manager
-        <select
-          aria-label="Project manager"
-          value={managerId}
-          onChange={(e) => setManagerId(e.target.value)}
-        >
-          <option value="">Select a manager</option>
-          {catalog.managers.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Project supervisor
-        <select
-          aria-label="Project supervisor"
-          value={supervisorId}
-          onChange={(e) => setSupervisorId(e.target.value)}
-        >
-          <option value="">Unassigned</option>
-          {catalog.managers.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Record name (optional)
-        <input
-          maxLength={200}
-          disabled={!!project?.fieldAccess?.title&&project.fieldAccess.title!=='edit'}
-          value={values.title}
-          onChange={(e) => set('title', e.target.value)}
-        />
-      </label>
+        </fieldset>
+        {!project && selected && (
+          <aside className="project-preview" aria-label="Workflow preview" aria-live="polite">
+            <div className="workflow-heading">
+              <h3>{selected.name}</h3>
+              {selectedType?.workflowId === selected.id && (
+                <span className="default-label">Type default</span>
+              )}
+            </div>
+            {selected.description && <p className="workflow-note">{selected.description}</p>}
+            {preview && (
+              <>
+                <ol aria-label="Project stages">
+                  {preview.steps.map((step, i) => (
+                    <li key={i}>
+                      <span>{step.name}</span>
+                      {i > 0 && step.parallel && <small>Parallel</small>}
+                    </li>
+                  ))}
+                </ol>
+                {preview.tasks || preview.departments ? (
+                  <p className="project-workload">
+                    {preview.departments} {preview.departments === 1 ? 'department' : 'departments'}{' '}
+                    · {preview.tasks} unassigned {preview.tasks === 1 ? 'task' : 'tasks'}
+                    {preview.hours > 0 &&
+                      ' · ' + Number(preview.hours.toFixed(2)) + ' estimated hours'}
+                  </p>
+                ) : null}
+              </>
+            )}
+            <p className="workflow-note">Save to open the project and fill in its fields.</p>
+          </aside>
+        )}
+      </div>
       {project && project.workflowSchemaVersion !== 3 && (
         <>
           {' '}
           <label>
             Stage
             <input
-              disabled={type === 'commercial' && !canViewCommercialFields}
+              disabled={kind === 'commercial' && !canViewCommercialFields}
               value={values.stage}
               onChange={(e) => set('stage', e.target.value)}
             />
@@ -263,7 +340,33 @@ export default function ProjectEditor({
           {fields.map((field) => (
             <label key={field.key}>
               {field.label}
-              {field.key === 'client'&&type==='commercial' ? <select value={values.client||''} onChange={e=>set('client',e.target.value)}><option value="">Select client…</option>{values.client&&!clients.some(c=>c.name===values.client)&&<option disabled value={values.client}>{values.client} (saved name)</option>}{clients.map(c=><option key={c.id}>{c.name}</option>)}</select> : field.key === 'owner' ? (<select value={values.owner||''} onChange={e=>set('owner',e.target.value)}><option value="">Unassigned</option>{values.owner&&!users.some(u=>u.name===values.owner)&&<option disabled value={values.owner}>{values.owner} (unavailable)</option>}{users.map(u=><option key={u.id} value={u.name}>{u.name}</option>)}</select>) : field.kind === 'textarea' ? (
+              {field.key === 'client' && kind === 'commercial' ? (
+                <select value={values.client || ''} onChange={(e) => set('client', e.target.value)}>
+                  <option value="">Select client…</option>
+                  {values.client && !clients.some((c) => c.name === values.client) && (
+                    <option disabled value={values.client}>
+                      {values.client} (saved name)
+                    </option>
+                  )}
+                  {clients.map((c) => (
+                    <option key={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              ) : field.key === 'owner' ? (
+                <select value={values.owner || ''} onChange={(e) => set('owner', e.target.value)}>
+                  <option value="">Unassigned</option>
+                  {values.owner && !users.some((u) => u.name === values.owner) && (
+                    <option disabled value={values.owner}>
+                      {values.owner} (unavailable)
+                    </option>
+                  )}
+                  {users.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+              ) : field.kind === 'textarea' ? (
                 <textarea
                   value={values[field.key] || ''}
                   onChange={(e) => set(field.key, e.target.value)}
@@ -271,7 +374,7 @@ export default function ProjectEditor({
               ) : (
                 <input
                   disabled={
-                    field.key === 'status' && type === 'commercial' && !canViewCommercialFields
+                    field.key === 'status' && kind === 'commercial' && !canViewCommercialFields
                   }
                   type={field.kind === 'date' ? 'date' : 'text'}
                   min={
@@ -288,7 +391,7 @@ export default function ProjectEditor({
               )}
             </label>
           ))}
-          {type === 'commercial' && canViewCommercialFields && (
+          {kind === 'commercial' && canViewCommercialFields && (
             <>
               <h3>Restricted commercial information</h3>
               {pricingFields.map((field) => (
@@ -304,13 +407,17 @@ export default function ProjectEditor({
           )}
         </>
       )}
-      {!catalog.workflows.length && loaded && (
-        <p role="alert">A workflow must be created before you can create a project.</p>
-      )}
-      {onConfigure && (
-        <button type="button" onClick={onConfigure}>
-          Configure workflows first
-        </button>
+      {!project && loaded && (!projectTypes.length || !choices.length) && (
+        <div role="alert">
+          {!projectTypes.length
+            ? 'No project types are available for your role.'
+            : 'No active workflow matches this project type.'}
+          {onConfigure && (
+            <button type="button" onClick={() => leave(onConfigure)}>
+              Configure workflows
+            </button>
+          )}
+        </div>
       )}
       {error && (
         <p role="alert" className="error">
@@ -318,12 +425,13 @@ export default function ProjectEditor({
         </p>
       )}
       <div className="form-actions">
-        <button type="button" onClick={onCancel}>
+        <button type="button" disabled={busy} onClick={() => leave(onCancel)}>
           Cancel
         </button>
         <button
           type="submit"
-          disabled={busy || !loaded || (!project && !workflowId) || (!managerId && !supervisorId)}
+          className="primary"
+          disabled={busy || !loaded || (!project && (!selectedType || !selected)) || !validLead}
         >
           {busy ? 'Saving…' : 'Save project'}
         </button>

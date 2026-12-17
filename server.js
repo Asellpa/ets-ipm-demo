@@ -96,7 +96,6 @@ function normalize(db){
     u.capacity = u.resourceEnabled===false?0:Number(u.capacity??8);
     u.active = u.active !== false;
     u.profileId ||= u.name === 'Stephan' ? 'prof-admin' : u.role === 'LTSE' ? 'prof-ltse' : u.role === 'TSE/JTSE' ? 'prof-tse' : 'prof-senior';
-    if(process.env.NODE_ENV!=='production' && u.name === 'Stephan' && !u.passwordHash) Object.assign(u, hashPassword('Testing','3960cf8e585c51dbae91a9b6f41ee4fc'));
     delete u.password; delete u.role;
   }
   Assignment.normalize(db);require('./clients').normalize(db);require('./shift-checklists').normalize(db);
@@ -110,6 +109,16 @@ function body(req){
  return req._bodyPromise=new Promise((resolve,reject)=>{let size=0,parts=[],failed=false;req.on('data',c=>{size+=c.length;if(size>5*1024*1024){if(!failed){failed=true;reject(Object.assign(Error('Request exceeds 5 MB'),{statusCode:413}));}parts=[];}else if(!failed)parts.push(c);});req.on('end',()=>{if(failed)return;try{const text=Buffer.concat(parts).toString('utf8'),value=text?JSON.parse(text):{};if(!value||typeof value!=='object'||Array.isArray(value))throw new SyntaxError('Request body must be a JSON object');resolve(value);}catch(e){reject(e);}});req.on('error',reject);req.on('aborted',()=>reject(Error('Request aborted')));});
 }
 function cookies(req){return Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(Boolean).flatMap(v=>{try{const i=v.indexOf('=');if(i<1)return [];return [[decodeURIComponent(v.slice(0,i)),decodeURIComponent(v.slice(i+1))]];}catch{return []}}));}
+function revokeUserSessions(uid){
+  for(const [token, session] of sessions) {
+    if(session.userId===uid) sessions.delete(token);
+  }
+}
+function applyAccountStatus(target, patch){
+  if(!Object.hasOwn(patch,'active')) return;
+  target.active=patch.active;
+  if(!target.active) revokeUserSessions(target.id);
+}
 function sessionOf(req){const t=cookies(req).ets_session,key=t&&tokenKey(t),s=key&&sessions.get(key);if(s&&(Date.now()-s.createdAt>28800000||Date.now()-(s.lastActive||s.createdAt)>1800000)){sessions.delete(key);return null;}if(s){s.lastActive=Date.now();sessions.set(key,s);}return s;}
 function currentUser(req,db){if(process.env.AUTH_MODE==='proxy')return Production.identity(req,db);const s=sessionOf(req);return s&&db.users.find(u=>u.id===s.userId&&u.active);}
 function profileOf(db,u){ return db.profiles.find(p=>p.id===u?.profileId); }
@@ -142,12 +151,24 @@ const {spreadHours}=require('./capacity-planning');
 function isSystemAdmin(user){return user?.profileId==='prof-admin';}
 function protectedUser(db,user,target,nextProfile){if(isSystemAdmin(user))return false;if(isSystemAdmin(target)||nextProfile==='prof-admin')return true;const actor=perms(db,user);return [target?.profileId,nextProfile].filter(Boolean).some(id=>PERMS.some(key=>db.profiles.find(p=>p.id===id)?.permissions?.[key]&&!actor[key]));}
 function ownerError(db,value,current){if(value!==undefined&&typeof value!=='string')return 'Project owner must be selected from existing users';return value && value!==current && !db.users.some(u=>u.active&&u.name===value)?'Project owner must be an active existing user':'';}
-function identityEmailError(db,patch,uid){if(process.env.AUTH_MODE!=='proxy')return '';const previous=db.users.find(u=>u.id===uid)||{},next={...previous,...patch};if(next.active===false)return '';const email=String(next.email||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return 'A valid company identity email is required';if(db.users.some(u=>u.id!==uid&&u.active&&String(u.email||'').trim().toLowerCase()===email))return 'Email is already assigned to an active account';return '';}
+function accountInputError(db,patch,uid){
+  if(Object.hasOwn(patch,'active') && typeof patch.active !== 'boolean') return 'Active must be a boolean';
+  if(process.env.AUTH_MODE!=='proxy')return '';
+  const previous=db.users.find(u=>u.id===uid)||{}, next={...previous,...patch};
+  if(next.active===false)return '';
+  const email=String(next.email||'').trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return 'A valid company identity email is required';
+  if(db.users.some(u=>u.id!==uid&&u.active&&String(u.email||'').trim().toLowerCase()===email))return 'Email is already assigned to an active account';
+  return '';
+}
 function activeAdminCount(db){ return db.users.filter(u=>u.active && profileOf(db,u)?.permissions?.manageUsers && profileOf(db,u)?.permissions?.manageRoles).length; }
 function profileExists(db,pid){ return db.profiles.some(p=>p.id===pid); }
 function uniqueUserConflict(db,uid,username,userId){ return db.users.some(x=>x.id!==uid && (String(x.username||'').toLowerCase()===String(username||'').trim().toLowerCase() || String(x.userId||'')===String(userId||'').trim())); }
 
-function workflowTemplate(db,p,requested){const workflowId=requested||db.workflowConfig.projectTypes.find(t=>t.id===p.type)?.workflowId;return db.workflowConfig.workflows.find(w=>w.id===workflowId&&(!w.projectType||w.projectType===p.type));}
+function workflowTemplate(db,p,requested){
+  const type=DemoConfig.types(db).find(t=>t.id===(p.projectTypeId||p.type));
+  return db.workflowConfig.workflows.find(w=>w.id===(requested||type?.workflowId)&&WF.available(w,p.type));
+}
 function leadError(db,b){for(const key of ['managerId','supervisorId'])if(b[key]){const u=db.users.find(u=>u.id===b[key]&&u.active);if(!u||!isResource(u)||!perms(db,u).assignTasks)return 'Project managers and supervisors must be active named team members with task assignment permission; administration-only accounts are excluded';}return '';}
 function attachWorkflow(db,p,w,user){const instance=WF.create(w,user.id);db.projectWorkflows[p.id]=instance;p.workflowId=w.id;p.workflowVersion=instance.version;p.workflowSchemaVersion=3;for(const node of instance.nodes)for(const title of node.taskTemplates){const wbs=nextWbs(db,p,p.wbs);db.tasks.push({id:id('t'),projectId:p.id,wbs,parentWbs:p.wbs,level:3,title,assignee:'Unassigned',status:'To Do',mhEstimate:0,mhActual:0,startDate:p.startDate||new Date().toISOString().slice(0,10),dueDate:'',workflowNodeId:node.id,flag:'',flagReason:''});}for(const node of instance.nodes)for(const dept of node.departments||[]){const wbs=nextWbs(db,p,p.wbs);db.tasks.push({id:id('wp'),projectId:p.id,wbs,parentWbs:p.wbs,level:2,title:dept.name,department:dept.name,assignee:'Unassigned',assigneeId:null,status:'In Progress',mhEstimate:0,mhActual:0,workflowNodeId:node.id});for(const task of dept.tasks||[])db.tasks.push({id:id('t'),projectId:p.id,wbs:nextWbs(db,p,wbs),parentWbs:wbs,level:3,title:task.title,department:dept.name,assignee:'Unassigned',assigneeId:null,defaultRoleId:task.roleId||'',defaultRoleName:db.profiles.find(p=>p.id===task.roleId)?.name||'',status:'To Do',mhEstimate:task.hours,mhActual:0,startDate:p.startDate||'',dueDate:'',workflowNodeId:node.id});}WF.refresh(instance);}
 function workflowAuditVisible(db,a,user,ps){if(a.entityType==='capacity-warning'&&!ps.manageCapacityWarnings&&a.capacityUserId!==user.id)return false;if(a.entityType==='client'&&!ps.viewClients)return false;if(a.entityType==='checklist'&&!ps.reviewChecklists&&db.checklistRuns.find(r=>r.id===a.entityId)?.userId!==user.id)return false;if(a.entityType==='checklist-template'&&!ps.manageChecklists)return false;const pid=a.projectId||(['project','workflow'].includes(a.entityType)?a.entityId:null);if(pid){const p=project(db,pid);if(!p)return isSystemAdmin(user);if(!canReadTask({},ps,p,db,user))return false;}if(a.dataGroup==='commercial'&&!ps.viewCommercialFields)return false;if(a.workflowNodeId){const p=project(db,a.projectId);return p&&WF.canRead(db,p,user,ps,a.workflowNodeId);}if(a.entityType==='task'){const t=db.tasks.find(t=>t.id===a.entityId);if(t?.workflowNodeId)return canReadTask(t,ps,project(db,t.projectId),db,user);}return true;}
@@ -209,7 +230,7 @@ async function handle(req,res){ let release;try{
   if(u.pathname==='/api/workflow-config'){
     if(req.method==='GET'){
       if(!ps.manageSettings)return send(res,403,{error:'Manage Settings permission required'});
-      let config;try{config=normalizeWorkflowPermissions(db.workflowConfig,db.profiles)}catch(e){return send(res,400,{error:e.message})}return send(res,200,{version:require('./field-configuration').version(db),config,profiles:db.profiles.map(p=>({id:p.id,name:p.name})),runtimeEnforced:true});
+      let config;try{config=normalizeWorkflowPermissions(db.workflowConfig,db.profiles)}catch(e){return send(res,400,{error:e.message})}return send(res,200,{version:require('./field-configuration').version(db),types:DemoConfig.types(db),config,profiles:db.profiles.map(p=>({id:p.id,name:p.name})),runtimeEnforced:true});
     }
     if(req.method==='PUT'){
       if(!ps.manageSettings)return send(res,403,{error:'Manage Settings permission required'});
@@ -217,9 +238,17 @@ async function handle(req,res){ let release;try{
       if(cfg)cfg.templateCatalog={...db.workflowConfig.templateCatalog,...cfg.templateCatalog};
       if(!cfg||!Array.isArray(cfg.workflows)||!Array.isArray(cfg.projectTypes)||!cfg.register||!cfg.resource)return send(res,400,{error:'Invalid workflow configuration'});
       const ids=new Set(cfg.workflows.map(w=>w.id));
-      if((db.settings.projectTypes||[]).some(t=>t.active!==false&&!ids.has(t.workflowId)))return send(res,422,{error:'A project type uses a workflow that would be removed. Update or archive that type first.'});
       if(ids.size!==cfg.workflows.length)return send(res,400,{error:'Duplicate workflow IDs'});
       if(!cfg.workflows.length)return send(res,400,{error:'At least one workflow is required'});
+      if(cfg.workflows.some(w=>w.archived!==undefined && typeof w.archived!=='boolean'))
+        return send(res,422,{error:'Invalid workflow archive status'});
+      if(!cfg.workflows.some(w=>!w.archived))return send(res,422,{error:'Keep at least one workflow available'});
+      const defaults=db.settings.projectTypes || cfg.projectTypes;
+      for(const type of defaults){
+        const target=cfg.workflows.find(w=>w.id===type.workflowId);
+        if(!target || !WF.available(target,type.kind||type.id))
+          return send(res,422,{error:'Choose an available, compatible default workflow for '+type.name+' in Project types first.'});
+      }
       for(const w of cfg.workflows){
         if(w.projectType&&!['commercial','internal_eer'].includes(w.projectType))return send(res,400,{error:"Invalid workflow project type"});
         const runtimeError=WF.validate(w);if(runtimeError)return send(res,400,{error:runtimeError});if((w.nodes||[]).some(n=>(n.departments||[]).some(d=>(d.tasks||[]).some(t=>t.roleId&&!db.profiles.some(p=>p.id===t.roleId&&p.id!=='prof-admin')))))return send(res,422,{error:'Choose valid default task roles'});if(w.nodes?.some(n=>n.parallelWithPrevious!==undefined&&typeof n.parallelWithPrevious!=='boolean'))return send(res,400,{error:'Parallel setting must be boolean'});
@@ -238,14 +267,22 @@ async function handle(req,res){ let release;try{
       }
       if(cfg.projectTypes.some(t=>cfg.workflows.find(w=>w.id===t.workflowId)?.projectType&&cfg.workflows.find(w=>w.id===t.workflowId).projectType!==t.id))return send(res,400,{error:'Default workflow must match its project type'});
       if(cfg.projectTypes.some(t=>!ids.has(t.workflowId)))return send(res,400,{error:'Project type references an unknown workflow'});
-      let validated;try{validated=normalizeWorkflowPermissions(cfg,db.profiles)}catch(e){return send(res,400,{error:e.message})}db.workflowConfig=validated;audit(db,user,'Updated workflow configuration');write(db);
-      return send(res,200,{ok:true});
+      let validated;try{validated=normalizeWorkflowPermissions(cfg,db.profiles)}catch(e){return send(res,400,{error:e.message})}
+      const previous=new Map(db.workflowConfig.workflows.map(w=>[w.id,!!w.archived]));
+      for(const w of validated.workflows){
+        if(previous.has(w.id)&&previous.get(w.id)!==!!w.archived){
+          audit(db,user,(w.archived?'Archived':'Restored')+' workflow '+w.name,{entityType:'settings',entityId:w.id});
+        }
+      }
+      db.workflowConfig=validated;
+      audit(db,user,'Updated workflow configuration');write(db);
+      return send(res,200,{ok:true,version:require('./field-configuration').version(db),config:db.workflowConfig,types:DemoConfig.types(db)});
     }
   }
 
   if(await require('./object-attachments').handleAttachments({req,res,url:u,db,user,ps,WF,body,send,canReadTask,project,audit,write,id,now}))return;
 
-  if(req.method==='GET'&&u.pathname==='/api/workflow-templates')return send(res,200,{protocolVersion:2,defaultManagerId:ps.assignTasks&&isResource(user)?user.id:'',workflows:db.workflowConfig.workflows.map(w=>({id:w.id,name:w.name,projectType:w.projectType,description:w.description})),projectTypes:DemoConfig.types(db),managers:db.users.filter(u=>u.active&&isResource(u)&&perms(db,u).assignTasks).map(u=>({id:u.id,name:u.name}))});
+  if(req.method==='GET'&&u.pathname==='/api/workflow-templates')return send(res,200,{protocolVersion:2,defaultManagerId:ps.assignTasks&&isResource(user)?user.id:'',workflows:db.workflowConfig.workflows.filter(w=>!w.archived).map(w=>({id:w.id,name:w.name,projectType:w.projectType,description:w.description,preview:WF.preview(w,user,ps)})),projectTypes:DemoConfig.types(db),managers:db.users.filter(u=>u.active&&isResource(u)&&perms(db,u).assignTasks).map(u=>({id:u.id,name:u.name}))});
   if(/^\/api\/projects\/[^/]+\/workflow(?:\/nodes\/[^/]+)?$/.test(u.pathname)){
     const parts=u.pathname.split('/'),p=project(db,parts[3]);if(!p||!canReadTask({},ps,p,db,user))return send(res,404,{error:'Project workflow not found or engineering access is restricted'});
     if(req.method==='GET'&&parts.length===5)return send(res,200,{workflow:WF.view(db,p,user,ps),canAttach:!!(ps.editProjects&&ps.assignTasks)});
@@ -305,7 +342,7 @@ async function handle(req,res){ let release;try{
   }
   if(req.method==='POST'&&u.pathname==='/api/admin/users'){
     if(!ps.manageUsers)return send(res,403,{error:'Manage Users permission required'});
-    const b=await body(req);if(b.profileDetails!==undefined&&DemoConfig.profileError(db,b.profileDetails))return send(res,422,{error:DemoConfig.profileError(db,b.profileDetails)});const identityError=identityEmailError(db,b);if(identityError)return send(res,422,{error:identityError}); if(!b.name||!b.username||!b.userId||(process.env.AUTH_MODE!=='proxy'&&!b.password)||!b.profileId)return send(res,400,{error:'Name, username, User ID, password and profile are required'});
+    const b=await body(req);if(b.profileDetails!==undefined&&DemoConfig.profileError(db,b.profileDetails))return send(res,422,{error:DemoConfig.profileError(db,b.profileDetails)});const identityError=accountInputError(db,b);if(identityError)return send(res,422,{error:identityError}); if(!b.name||!b.username||!b.userId||(process.env.AUTH_MODE!=='proxy'&&!b.password)||!b.profileId)return send(res,400,{error:'Name, username, User ID, password and profile are required'});
     if(process.env.AUTH_MODE!=='proxy'&&String(b.password).length<6)return send(res,400,{error:'Password must be at least 6 characters'});
     if(protectedUser(db,user,null,b.profileId))return send(res,403,{error:'You cannot assign a role with access above your own'});
     if(!profileExists(db,b.profileId))return send(res,400,{error:'Assigned profile does not exist'});
@@ -316,7 +353,7 @@ async function handle(req,res){ let release;try{
   if(req.method==='PATCH'&&/^\/api\/admin\/users\/[^/]+$/.test(u.pathname)){
     if(!ps.manageUsers)return send(res,403,{error:'Manage Users permission required'});
     const uid=u.pathname.split('/').pop(), target=db.users.find(x=>x.id===uid); if(!target)return send(res,404,{error:'User not found'});
-    const b=await body(req), before=structuredClone(target);if(b.profileDetails!==undefined&&DemoConfig.profileError(db,b.profileDetails))return send(res,422,{error:DemoConfig.profileError(db,b.profileDetails)});const identityError=identityEmailError(db,b,uid);if(identityError)return send(res,422,{error:identityError});if(protectedUser(db,user,target,b.profileId))return send(res,403,{error:'You cannot manage an account with access above your own'});if(Object.hasOwn(b,'capacity')&&(!Number.isFinite(Number(b.capacity))||Number(b.capacity)<(isResource(target)?0.01:0)||Number(b.capacity)>24||(!isResource(target)&&Number(b.capacity)!==0)))return send(res,422,{error:'Daily capacity must be greater than zero and at most 24'});
+    const b=await body(req), before=structuredClone(target);if(b.profileDetails!==undefined&&DemoConfig.profileError(db,b.profileDetails))return send(res,422,{error:DemoConfig.profileError(db,b.profileDetails)});const identityError=accountInputError(db,b,uid);if(identityError)return send(res,422,{error:identityError});if(protectedUser(db,user,target,b.profileId))return send(res,403,{error:'You cannot manage an account with access above your own'});if(Object.hasOwn(b,'capacity')&&(!Number.isFinite(Number(b.capacity))||Number(b.capacity)<(isResource(target)?0.01:0)||Number(b.capacity)>24||(!isResource(target)&&Number(b.capacity)!==0)))return send(res,422,{error:'Daily capacity must be greater than zero and at most 24'});
     const nextUsername=Object.hasOwn(b,'username')?String(b.username).trim():target.username, nextUserId=Object.hasOwn(b,'userId')?String(b.userId).trim():target.userId;
     if(!nextUsername||!nextUserId)return send(res,400,{error:'Username and User ID are required'});
     if(uniqueUserConflict(db,uid,nextUsername,nextUserId))return send(res,409,{error:'Username or User ID already exists'});
@@ -327,7 +364,7 @@ async function handle(req,res){ let release;try{
     if(target.id===user.id&&(wouldDeactivate||wouldLoseAdmin))return send(res,400,{error:'You cannot deactivate your own account or remove your own administrator access'});
     if(target.active&&profileOf(db,target)?.permissions?.manageUsers&&profileOf(db,target)?.permissions?.manageRoles&&(wouldDeactivate||wouldLoseAdmin)&&activeAdminCount(db)<=1)return send(res,400,{error:'At least one active administrator must remain'});
     for(const k of ['name','username','userId','email','position','profileId'])if(Object.hasOwn(b,k))target[k]=String(b[k]).trim();
-    if(Object.hasOwn(b,'capacity'))target.capacity=Number(b.capacity); if(Object.hasOwn(b,'active'))target.active=!!b.active;
+    if(Object.hasOwn(b,'capacity'))target.capacity=Number(b.capacity); applyAccountStatus(target,b);
     if(b.profileDetails!==undefined)target.profileDetails={...target.profileDetails,...b.profileDetails};Assignment.renamed(db,target);const changes=diff(before,target,['name','username','userId','email','position','profileId','capacity','active','profileDetails']);
     if(changes.length)audit(db,user,`Updated user ${target.name}: ${changes.map(c=>c.field).join(', ')}`,{entityType:'user',entityId:target.id,changes}); write(db); return send(res,200,{ok:true});
   }
@@ -337,7 +374,7 @@ async function handle(req,res){ let release;try{
     const uid=u.pathname.split('/')[4], target=db.users.find(x=>x.id===uid), b=await body(req); if(!target)return send(res,404,{error:'User not found'});
     if(protectedUser(db,user,target))return send(res,403,{error:'You cannot reset the password of an account with access above your own'});
     if(!b.password||String(b.password).length<6)return send(res,400,{error:'Password must be at least 6 characters'});
-    Object.assign(target,hashPassword(b.password)); target.passwordChangedAt=now(); for(const[token,s]of sessions)if(s.userId===uid)sessions.delete(token);
+    Object.assign(target,hashPassword(b.password)); target.passwordChangedAt=now(); revokeUserSessions(uid);
     audit(db,user,`Reset password for ${target.name}`,{entityType:'user',entityId:target.id}); write(db); return send(res,200,{ok:true});
   }
   if(req.method==='POST'&&/^\/api\/admin\/users\/[^/]+\/offboard$/.test(u.pathname)){
@@ -348,7 +385,7 @@ async function handle(req,res){ let release;try{
     if(target.id===user.id)return send(res,400,{error:'You cannot offboard your own account'});
     if(target.active&&profileOf(db,target)?.permissions?.manageUsers&&profileOf(db,target)?.permissions?.manageRoles&&activeAdminCount(db)<=1)return send(res,400,{error:'At least one active administrator must remain'});
     target.active=false; target.offboardedAt=now(); target.offboardedBy=user.name; target.offboardReason=String(b.reason||'').trim();
-    for(const[token,s]of sessions)if(s.userId===uid)sessions.delete(token); audit(db,user,`Offboarded user ${target.name}`,{entityType:'user',entityId:target.id,changes:[{field:'active',from:true,to:false},{field:'reason',from:'',to:target.offboardReason}]}); write(db); return send(res,200,{ok:true});
+    revokeUserSessions(uid); audit(db,user,`Offboarded user ${target.name}`,{entityType:'user',entityId:target.id,changes:[{field:'active',from:true,to:false},{field:'reason',from:'',to:target.offboardReason}]}); write(db); return send(res,200,{ok:true});
   }
 
   if(req.method==='GET'&&u.pathname==='/api/admin/profiles'){
@@ -402,8 +439,10 @@ async function handle(req,res){ let release;try{
     const allocatedWbs=b.wbs?.trim()||Records.nextProjectWbs(db,type);
     const p={id:id('p'),wbs:allocatedWbs,type,projectTypeId:selectedType.id,client:b.client||(type==='internal_eer'?'Internal':''),title:b.title||'Untitled project',aircraft:b.aircraft||'',registration:b.registration||'',releaseType:b.releaseType||'',sector:b.sector||'',owner:b.owner||user.name,priority:b.priority||'Normal',stage:type==='commercial'?(b.stage||'RFQ'):(b.stage||'In Progress'),status:b.status||b.stage||(type==='commercial'?'RFQ':'In Progress'),scope:b.scope||'',edd:b.edd||'',startDate:b.startDate||'',requiredInputs:b.requiredInputs||'',deliverables:b.deliverables||'',clientFocal:b.clientFocal||'',doaFocal:b.doaFocal||'',projectManager:b.projectManager||'',site:b.site||'',sage:b.sage||'',nreStatus:b.nreStatus||'',remarks:b.remarks||'',pricing:type==='commercial'?{rom:b.rom||'',poStatus:b.poStatus||'',negotiationNotes:b.negotiationNotes||'',offerDetails:b.offerDetails||'',agreementDetails:b.agreementDetails||''}:undefined};
     const dateError=projectDateError(p);if(dateError)return send(res,422,{error:dateError});
-    const leads=leadError(db,b);if(leads)return send(res,422,{error:leads});p.managerId=b.managerId||(ps.assignTasks&&isResource(user)?user.id:'');p.supervisorId=b.supervisorId||'';if(p.managerId)p.projectManager=db.users.find(u=>u.id===p.managerId)?.name||'';if(!b.workflowId)return send(res,422,{error:'Select an existing workflow before creating a project'});if(!p.managerId&&!p.supervisorId)return send(res,422,{error:'Assign a project manager or supervisor for mandatory parent sign-off'});const template=workflowTemplate(db,p,b.workflowId);if(!template)return send(res,422,{error:'Select a valid workflow'});
-    if(['commercial','commercial-tracker'].includes(template.id)&&!b.status)p.status='Not Started';require('./clients').link(db,p);db.projects.unshift(p);attachWorkflow(db,p,template,user);workflowNotify(db,p,user,{}); audit(db,user,`Created ${type==='commercial'?'Commercial project':'Internal EER'} ${p.wbs}`,{entityType:'project',entityId:p.id,projectId:p.id});
+    const leads=leadError(db,b);if(leads)return send(res,422,{error:leads});p.managerId=b.managerId||(!b.supervisorId&&ps.assignTasks&&isResource(user)?user.id:'');p.supervisorId=b.supervisorId||'';if(p.managerId)p.projectManager=db.users.find(u=>u.id===p.managerId)?.name||'';if(!b.workflowId)return send(res,422,{error:'Select an existing workflow before creating a project'});if(!p.managerId&&!p.supervisorId)return send(res,422,{error:'Assign a project manager or supervisor for mandatory parent sign-off'});const template=workflowTemplate(db,p,b.workflowId);if(!template)return send(res,422,{error:'Select a valid workflow'});
+    // A copy of the Projects tracker opens with the same register status as its source.
+    if(type==='commercial'&&!b.status&&['commercial','commercial-tracker'].includes(template.sourceWorkflowId||template.id))p.status='Not Started';
+    require('./clients').link(db,p);db.projects.unshift(p);attachWorkflow(db,p,template,user);workflowNotify(db,p,user,{}); audit(db,user,`Created ${type==='commercial'?'Commercial project':'Internal EER'} ${p.wbs}`,{entityType:'project',entityId:p.id,projectId:p.id});
     if(type==='internal_eer'&&!['Senior Management','System Administrator'].includes(profileOf(db,user)?.name))notify(db,`New Internal EER ${p.wbs} created by ${user.name}`,['LTSE','Senior Management','System Administrator']);
     write(db); return send(res,201,{ok:true,project:safeProject(p,ps,db,user)});
   }
@@ -542,24 +581,24 @@ async function handle(req,res){ let release;try{
   }
 
   if(req.method==='POST'&&u.pathname==='/api/users'){
-    if(!ps.manageTeam)return send(res,403,{error:'Manage Team permission required'}); const b=await body(req);const identityError=identityEmailError(db,b);if(identityError)return send(res,422,{error:identityError}); if(!String(b.name||'').trim())return send(res,400,{error:'Name is required'});
+    if(!ps.manageTeam)return send(res,403,{error:'Manage Team permission required'}); const b=await body(req);const identityError=accountInputError(db,b);if(identityError)return send(res,422,{error:identityError}); if(!String(b.name||'').trim())return send(res,400,{error:'Name is required'});
     const nu={id:id('u'),name:String(b.name).trim(),username:String(b.username||b.name).trim(),userId:String(b.userId||Math.floor(Math.random()*900000+100000)),email:String(b.email||'').trim(),position:String(b.position||'').trim(),capacity:Number(b.capacity||8),profileId:b.profileId&&profileExists(db,b.profileId)?b.profileId:'prof-tse',active:b.active!==false};
     if(protectedUser(db,user,null,nu.profileId))return send(res,403,{error:'You cannot assign a role with access above your own'});
     if(uniqueUserConflict(db,null,nu.username,nu.userId))return send(res,409,{error:'Username or User ID already exists'}); db.users.push(nu); audit(db,user,`Added team member ${nu.name}`,{entityType:'user',entityId:nu.id}); write(db); return send(res,201,{ok:true,id:nu.id});
   }
   if(req.method==='PATCH'&&/^\/api\/users\/[^/]+$/.test(u.pathname)){
-    if(!ps.manageTeam)return send(res,403,{error:'Manage Team permission required'}); const uid=u.pathname.split('/').pop(), target=db.users.find(x=>x.id===uid); if(!target)return send(res,404,{error:'User not found'}); const b=await body(req),before=structuredClone(target);const identityError=identityEmailError(db,b,uid);if(identityError)return send(res,422,{error:identityError});if(Object.hasOwn(b,'capacity')&&(!Number.isFinite(Number(b.capacity))||Number(b.capacity)<(isResource(target)?0.01:0)||Number(b.capacity)>24||(!isResource(target)&&Number(b.capacity)!==0)))return send(res,422,{error:'Daily capacity must be greater than zero and at most 24'});
+    if(!ps.manageTeam)return send(res,403,{error:'Manage Team permission required'}); const uid=u.pathname.split('/').pop(), target=db.users.find(x=>x.id===uid); if(!target)return send(res,404,{error:'User not found'}); const b=await body(req),before=structuredClone(target);const identityError=accountInputError(db,b,uid);if(identityError)return send(res,422,{error:identityError});if(Object.hasOwn(b,'capacity')&&(!Number.isFinite(Number(b.capacity))||Number(b.capacity)<(isResource(target)?0.01:0)||Number(b.capacity)>24||(!isResource(target)&&Number(b.capacity)!==0)))return send(res,422,{error:'Daily capacity must be greater than zero and at most 24'});
     if(protectedUser(db,user,target))return send(res,403,{error:'You cannot manage an account with access above your own'});
     if(target.id===user.id&&b.active===false)return send(res,400,{error:'You cannot deactivate your own account'});
     if(isSystemAdmin(target)&&b.active===false&&db.users.filter(x=>x.active&&isSystemAdmin(x)).length<=1)return send(res,400,{error:'At least one active System Administrator must remain'});
-    for(const k of ['name','email','position'])if(Object.hasOwn(b,k))target[k]=String(b[k]).trim(); if(Object.hasOwn(b,'capacity'))target.capacity=Number(b.capacity); if(Object.hasOwn(b,'active'))target.active=!!b.active;
+    for(const k of ['name','email','position'])if(Object.hasOwn(b,k))target[k]=String(b[k]).trim(); if(Object.hasOwn(b,'capacity'))target.capacity=Number(b.capacity); applyAccountStatus(target,b);
     Assignment.renamed(db,target);const changes=diff(before,target,['name','email','position','capacity','active']); if(changes.length)audit(db,user,`Updated team member ${target.name}`,{entityType:'user',entityId:uid,changes}); write(db); return send(res,200,{ok:true});
   }
   if(req.method==='DELETE'&&/^\/api\/users\/[^/]+$/.test(u.pathname)){
     if(!ps.manageTeam)return send(res,403,{error:'Manage Team permission required'}); const uid=u.pathname.split('/').pop(), target=db.users.find(x=>x.id===uid); if(!target)return send(res,404,{error:'User not found'}); if(target.id===user.id)return send(res,400,{error:'You cannot deactivate your own account'});
     if(protectedUser(db,user,target))return send(res,403,{error:'You cannot manage an account with access above your own'});
     if(isSystemAdmin(target)&&db.users.filter(x=>x.active&&isSystemAdmin(x)).length<=1)return send(res,400,{error:'At least one active System Administrator must remain'});
-    target.active=false; for(const[token,s]of sessions)if(s.userId===uid)sessions.delete(token); audit(db,user,`Deactivated team member ${target.name}`,{entityType:'user',entityId:uid}); write(db); return send(res,200,{ok:true});
+    target.active=false; revokeUserSessions(uid); audit(db,user,`Deactivated team member ${target.name}`,{entityType:'user',entityId:uid}); write(db); return send(res,200,{ok:true});
   }
 
   if(req.method==='POST'&&u.pathname==='/api/import'){

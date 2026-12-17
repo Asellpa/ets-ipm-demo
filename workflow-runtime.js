@@ -241,6 +241,27 @@ function access(instance, node, p, user, ps) {
         : "view")
   );
 }
+function available(w, kind) {
+  return !w.archived && (!w.projectType || w.projectType === kind);
+}
+
+// Only show structure visible to this creator. Never send the template itself,
+// field values, role rules or individual task titles in the creation catalogue.
+function preview(w, user, ps) {
+  const commercial = available(w, 'commercial') && ps.createCommercial && ps.viewCommercial && ps.viewRFQEngineering;
+  if (!commercial && !(available(w, 'internal_eer') && ps.createEER)) return;
+  const nodes = nodesFor(w);
+  const visible = nodes.filter(n => access({nodes}, n, {}, user, ps) !== 'hidden'
+    && (ps.viewCommercialFields || !financialNode(nodes, n)));
+  const departments = visible.flatMap(n => n.departments || []);
+  const tasks = departments.flatMap(d => d.tasks || []);
+  return {
+    steps: visible.filter(n => !n.parent).map(n => ({name: n.name, parallel: !!n.parallelWithPrevious})),
+    departments: departments.length,
+    tasks: tasks.length + visible.reduce((count, n) => count + n.taskTemplates.length, 0),
+    hours: tasks.reduce((total, task) => total + task.hours, 0),
+  };
+}
 function canRead(db, p, user, ps, nodeId) {
   const instance = db.projectWorkflows?.[p.id];
   return (
@@ -570,6 +591,8 @@ function transition(db, p, user, ps, nodeId, b) {
   return { status: 200 };
 }
 module.exports = {
+  available,
+  preview,
   nodeView,
   LIFECYCLE,
   defaultConfig,

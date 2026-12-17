@@ -1,7 +1,7 @@
 const {backendPort,stopBackend}=require('./backend-lifecycle.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn,spawnSync}=require('node:child_process');
 test('business configuration preserves workflows, enforces role boundaries, contacts, document links, private profiles and approved time',async()=>{
- const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-business-'));let port;fs.copyFileSync(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
+ const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-business-'));let port;require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
  let server;const start=async()=>{server=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:dir},stdio:'pipe'});port=await backendPort(server);};const stop=async()=>{await stopBackend(server)};
  const call=async(cookie,route,method='GET',data)=>{const r=await fetch(`http://127.0.0.1:${port}/api${route}`,{method,headers:{Cookie:cookie,'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});return{status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
  try{await start();const login=async(user,id=user)=>(await call('','/login','POST',{user,id,password:'Testing'})).cookie;let sys=await login('Stephan','123');const config=(await call(sys,'/workflow-config')).data.config,original=JSON.stringify(config);

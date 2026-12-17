@@ -4,6 +4,8 @@ Keep the app in demo until Stephan accepts the existing journeys. This is the cu
 
 ## Current change
 
+The [workflow and project creation review](WORKFLOW_REVIEW.md) covers copying and retiring templates, setting type defaults and checking recurring work before saving a project. Real task lists, role eligibility, estimates and dependencies still need Stephan’s confirmation.
+
 Navigation remains in view on desktop, with its own scroll area for short screens and long menus. Small screens have a sticky Menu disclosure instead of a tall navigation block above the page. Selecting a page resets document scroll and focuses its heading. Existing permission filtering and unsaved-change confirmations remain in place; empty navigation sections are omitted. Keyboard users can skip navigation, and close the mobile menu with Escape. This does not add delegated account administration, change roles or rewrite workflows.
 
 The completion-policy API test now supplies Asia/Dubai with its Dubai work date for both entry creation and correction. The rollback build's failed assertion was at the time-entry creation call; omitting the zone could make that date appear to be in the future to a UTC backend around midnight. No time validation or completion rule is relaxed.
@@ -40,3 +42,5 @@ Record build/lint, isolated API results, browser navigation/regression evidence 
 ## Security review references — 17 December 2026
 
 The original 18 security checks, the additional 20 controls, object-level access testing and the Security/Login/Data/Threat map/Launch reference areas are consolidated in [SECURITY_REVIEW_PLAN.md](SECURITY_REVIEW_PLAN.md). Priorities describe the review order; retaining the checklist is not a security pass or an implementation change. Conditional AI, webhook, storage and database controls require an applicability check.
+
+[First P0 evidence and session revocation retest](P0_SECURITY_EVIDENCE.md) covers the local JSON demo. See the [follow-up review and remaining checks](SECURITY_REVIEW_RESULTS.md) for PostgreSQL, credentials, authorisation and P1 results. Live verification and business acceptance remain open.

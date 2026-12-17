@@ -19,7 +19,7 @@ test('clean demo handover clears activity and numbering while preserving configu
 });
 test('local handover refuses unsafe targets, makes an exact backup and restarts with empty registers and valid accounts',async()=>{
  const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-handover-')),file=path.join(dir,'db.json');
- fs.copyFileSync(path.join(root,'data/seed.json'),path.join(dir,'seed.json'));
+ require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'data/seed.json'),path.join(dir,'seed.json'));
  let child,port;
  const start=async()=>{child=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,ETS_DATA_DIR:dir,PORT:'0'},stdio:'pipe'});port=await backendPort(child)};
  const run=(args=[],extra={})=>spawnSync(process.execPath,[path.join(root,'scripts/clear-demo-projects.cjs'),...args],{cwd:root,env:{...process.env,ETS_DATA_DIR:dir,PORT:String(port),...extra},encoding:'utf8'});

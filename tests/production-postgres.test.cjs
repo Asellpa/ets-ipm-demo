@@ -2,10 +2,17 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const Pg=require('../production/postgres-store.cjs'),{canonical}=require('../production/scripts/database.cjs');
 // Destructive only to a dedicated synthetic CI database, never DATABASE_URL supplied by an operator.
 const url=process.env.ETS_TEST_DATABASE_URL;
+// Guard the whole file, including runs filtered down to just the restore test.
+// Docker's pg_dump targets ipm_test and restore must use a different database.
+if (url) {
+ assert.ok(URL.canParse(url), 'Invalid disposable test database URL');
+ const target = new URL(url);
+ assert.ok(target.pathname === '/ipm_test' && !target.search && !target.hash,
+  'Provide a disposable ipm_test database URL without query or fragment');
+}
 test('PostgreSQL migration, rollback, unique/FK constraints, concurrent writes and shared security survive reload',{skip:!url},async()=>{
  const old=process.env.DATABASE_URL;process.env.DATABASE_URL=url;const pool=Pg.pool();let store,other;
  try{
- const parsed=new URL(url);assert.match(parsed.pathname,/ipm_test$/,'Refuse a database without the ipm_test suffix');
  await pool.query('DROP TABLE IF EXISTS ipm_tasks,ipm_workflows,ipm_projects,ipm_users,ipm_profiles,ipm_collections,ipm_meta,ipm_security,ipm_schema CASCADE');
  await pool.query(fs.readFileSync(path.join(__dirname,'../production/migrations/001.sql'),'utf8'));
  const db={profiles:[{id:'prof-admin'}],users:[{id:'u',username:'qa',userId:'1',profileId:'prof-admin',email:'qa@example.test',active:true}],projects:[{id:'p',wbs:'1',title:'Private'}],tasks:[],projectWorkflows:{p:{nodes:[],states:{}}},settings:{standardHoursPerDay:8},audit:[],notifications:[]};
@@ -41,10 +48,32 @@ test('PostgreSQL-backed API persists authorised writes and revokes local session
  async function stop(){if(!child||child.exitCode!==null)return;await new Promise(r=>{child.once('exit',r);child.kill();});}
  try{
  await pool.query('TRUNCATE ipm_tasks,ipm_workflows,ipm_projects,ipm_users,ipm_profiles,ipm_collections,ipm_meta,ipm_security CASCADE');await Pg.save(pool,seed);await pool.query('INSERT INTO ipm_security(id,data) VALUES(true,$1)',[{sessions:{},failures:{}}]);
- await start();const login=await fetch('http://127.0.0.1:5194/api/login',{method:'POST',body:JSON.stringify({user:seed.users[0].name,id:'1',password:'QA-only-password'})});assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ await start();const signIn=()=>fetch('http://127.0.0.1:5194/api/login',{method:'POST',body:JSON.stringify({user:seed.users[0].name,id:'1',password:'QA-only-password'})});const login=await signIn();assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
  const read=()=>fetch('http://127.0.0.1:5194/api/bootstrap',{headers:{cookie}});assert.equal((await read()).status,200);await stop();await start();assert.equal((await read()).status,200);
- assert.equal((await fetch('http://127.0.0.1:5194/api/logout',{method:'POST',headers:{cookie},body:'{}'})).status,200);assert.equal((await read()).status,401);await stop();await start();assert.equal((await read()).status,401);await stop();await start('proxy');
+ assert.equal((await fetch('http://127.0.0.1:5194/api/logout',{method:'POST',headers:{cookie},body:'{}'})).status,200);assert.equal((await read()).status,401);await stop();await start();assert.equal((await read()).status,401);
+ // Age the only synthetic session in the disposable store instead of sleeping.
+ for (const [ageMinutes, idleMinutes] of [[32, 31], [481, 1]]) {
+  const fresh = await signIn();
+  assert.equal(fresh.status, 200);
+  const current = fresh.headers.get('set-cookie').split(';')[0];
+  const security = (await pool.query('SELECT data FROM ipm_security WHERE id=true')).rows[0].data;
+  const entries = Object.values(security.sessions);
+  assert.equal(entries.length, 1);
+  const now = Date.now();
+  entries[0].createdAt = now - ageMinutes * 60000;
+  entries[0].lastActive = now - idleMinutes * 60000;
+  await pool.query('UPDATE ipm_security SET data=$1 WHERE id=true', [security]);
+  const expired = await fetch('http://127.0.0.1:5194/api/bootstrap', {headers:{cookie:current}});
+  assert.equal(expired.status, 401);
+  const saved = (await pool.query('SELECT data FROM ipm_security WHERE id=true')).rows[0].data;
+  assert.equal(Object.keys(saved.sessions).length, 0);
+ }
+ await stop();await start('proxy');
  const headers={'x-ipm-proxy-secret':'x'.repeat(32),'x-forwarded-email':seed.users[0].email};
+ const document = await fetch('http://127.0.0.1:5194/', {headers});
+ assert.equal(document.status, 200);
+ assert.match(document.headers.get('strict-transport-security'), /max-age=31536000/);
+ assert.match(document.headers.get('content-security-policy'), /frame-ancestors 'none'/);
  const assetRoot=path.join(__dirname,'../react/dist/assets'),font=fs.readdirSync(assetRoot).find(f=>f.endsWith('.woff2'));assert.ok(font,'Production build contains self-hosted font assets');const fontResponse=await fetch('http://127.0.0.1:5194/assets/'+font);assert.equal(fontResponse.status,200);assert.equal(fontResponse.headers.get('content-type'),'font/woff2');
  assert.equal((await fetch('http://127.0.0.1:5194/api/bootstrap',{headers:{'x-forwarded-email':seed.users[0].email}})).status,401);
  assert.equal((await fetch('http://127.0.0.1:5194/api/bootstrap',{headers})).status,200);

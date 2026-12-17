@@ -4,7 +4,7 @@ const {validateFile}=require('../object-attachments');
 const {workToday}=require('../work-date');
 test('work dates use the person’s time zone at midnight boundaries',()=>{assert.equal(workToday('Asia/Colombo',new Date('2026-10-22T20:00:00Z')),'2026-10-23');assert.equal(workToday('Asia/Dubai',new Date('2026-10-22T20:00:00Z')),'2026-10-23');assert.equal(workToday('UTC',new Date('2026-10-22T20:00:00Z')),'2026-10-22');assert.throws(()=>workToday('invalid/zone'));});
 test('admin-only resources, object attachment authorisation and versioned time corrections persist',async()=>{
- const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-sprint-'));let port;fs.copyFileSync(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
+ const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-sprint-'));let port;require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
  let server;const start=async()=>{server=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:dir},stdio:'pipe'});port=await backendPort(server);};const stop=async()=>{await stopBackend(server)};
  const call=async(cookie,route,method='GET',data)=>{const r=await fetch(`http://127.0.0.1:${port}/api${route}`,{method,headers:{Cookie:cookie,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
  try{await start();const login=async(user,id,password='Testing')=>(await call('','/login','POST',{user,id,password})).cookie;let admin=await login('Stephan','123');assert.ok(admin);

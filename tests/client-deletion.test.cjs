@@ -3,7 +3,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spa
 const {backendPort,stopBackend}=require('./backend-lifecycle.cjs');
 test('client deletion is authorised, versioned, blocked by hidden and legacy project references, audited and durable',async()=>{
  const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-client-delete-'));
- fs.copyFileSync(path.join(root,'data/seed.json'),path.join(dir,'seed.json'));let child,port;
+ require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'data/seed.json'),path.join(dir,'seed.json'));let child,port;
  const start=async()=>{child=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:dir},stdio:'pipe'});port=await backendPort(child)};
  const call=async(cookie,url,method='GET',body)=>{const r=await fetch('http://127.0.0.1:'+port+'/api'+url,{method,headers:{Cookie:cookie||'','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return{status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
  const login=async(user='Stephan',id='123')=>(await call('','/login','POST',{user,id,password:'Testing'})).cookie;

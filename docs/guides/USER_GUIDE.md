@@ -59,13 +59,13 @@ Use a reusable client profile instead of repeatedly typing names.
 
 ## Create a project
 
-A saved workflow must exist before a project can be created.
+Start with the saved workflow for your project type.
 
-1. In Project Register choose New project. Select Projects or Internal and an existing workflow. Ask an administrator to configure the workflow first if none is suitable.
-2. Enter the project title and select an eligible named project manager or supervisor. Administration-only Sysadmin accounts cannot be project leads.
-3. Create the record, then open it. Select the first visible workflow object and fill its configured fields. Choose Save object fields before leaving.
-4. The left pane follows the project’s saved workflow order. Existing projects preserve their workflow version when a template changes.
-5. Project owner and responsibility fields identify people; the named manager/supervisor controls sign-off authority. These are separate responsibilities.
+1. In Project Register, select the type’s tab and choose + New project. The form selects its default workflow. From All projects, choose the type in the form.
+2. Check the stages and any recurring work in the preview. You can switch to another compatible workflow. If the right one is missing, ask an administrator to check the type and its active workflows.
+3. Enter an optional record name. Check the project manager and supervisor. At least one eligible person must be named for sign-off. If only the supervisor should sign, set the manager to Unassigned.
+4. Choose Save project. In the project window, open the first available stage. Its fields start blank. Choose Use record name beside an empty, editable project name to copy it, then choose Save object fields.
+5. Assign recurring tasks to eligible people. A task’s default role limits who can be assigned. Project ownership alone gives no sign-off authority.
 
 ## Add departments and tasks
 
@@ -119,14 +119,15 @@ Reports follow the access available to your account.
 
 ## Configure workflows and forms
 
-Define the project structure before users create records.
+Set up recurring work once for future projects.
 
-1. Open Project Settings → Workflows → Open Designer. Add parents and children; use Move earlier / Move later to set sibling order.
-2. Choose Configured fields, Departments & tasks or Dates & hours for the object workspace. Add field labels, types, required flags and relevant register mappings.
-3. Use database-backed user/team selectors for responsibility fields. These fields record responsibility without granting permissions.
-4. Sequential objects wait for the preceding sibling group. Parallel with previous sibling joins that group; the next group waits for every member. Children and required sign-off still apply.
-5. Save the workflow before creating a project. Structural edits apply to new project snapshots; they do not rearrange existing projects.
-6. Configure role access under Project Settings → Field permissions, not in the workflow designer.
+1. Open Project Settings → Workflows. Choose Duplicate on the closest workflow to reuse its stages, fields, access rules and recurring work. Use + Add workflow for a blank stage or the standard six stages.
+2. Give the workflow a distinct name. Use When to use it to help people choose. For an existing workflow, choose Open Designer.
+3. Select a stage, then add child items with +. Use Move earlier / Move later to change sibling order. Parallel items can start together. The next group waits for the whole group to finish.
+4. Choose the workspace for each item. Use Edit fields to add standard or custom fields and Jump to field to find a field in a long form. Standard register mappings reduce repeat entry.
+5. For recurring work, choose Departments & tasks → Edit default departments & tasks. Add departments, task titles, estimated hours and eligible roles. Leave people unassigned until the project team is known.
+6. Choose Save workflows. Check Field permissions, then open Project types to set the default workflow for a type. Verify the preview in + New project. Existing projects keep their saved workflow.
+7. To remove a saved workflow from new projects, choose Archive and Save workflows. If it is a default, use Change default, save a replacement in Project types, then return to archive it. To reverse this, choose Archived → Restore → Save workflows. Remove draft drops an unsaved workflow.
 
 ## Manage access and register fields
 

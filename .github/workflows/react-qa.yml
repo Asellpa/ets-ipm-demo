@@ -50,6 +50,8 @@ jobs:
           npm audit --prefix react --audit-level=high
       - name: TypeScript and production build
         run: npm --prefix react run build
+      - name: Verify demo browser headers
+        run: node --test react/tests/preview.test.mjs
       - name: ESLint
         run: npm --prefix react run lint
       - name: Isolated API smoke tests

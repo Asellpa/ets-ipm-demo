@@ -1,3 +1,4 @@
+import {useRef} from 'react';
 export type ObjectField = {
   permissions?:Record<string,string>;
   canEdit?:boolean;
@@ -105,6 +106,18 @@ export default function WorkflowFieldsEditor({
   parent: boolean;
   onChange: (fields: ObjectField[]) => void;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  function focusField(index:number) {
+    const input = list.current?.children[index]?.querySelector('input');
+    input?.focus({preventScroll:true});
+    input?.select();
+    input?.closest('article')?.scrollIntoView({block:'start'});
+  }
+  function move(from:number,to:number) {
+    const next = [...fields];
+    [next[from],next[to]]=[next[to],next[from]];
+    onChange(next);
+  }
   function update(id: string, change: Partial<ObjectField>) {
     onChange(fields.map((f) => (f.id === id ? { ...f, ...change } : f)));
   }
@@ -114,13 +127,12 @@ export default function WorkflowFieldsEditor({
         <div>
           <h3>{name} — object form</h3>
           <p className="muted">
-            Define the fields users fill in on this page after creating a project. Template fields
-            contain no project data. Manage role access and financial protection in Project Settings → Field permissions. Budget and pricing fields are restricted to profiles with commercial-data access; that protection also applies to objects beneath a budget object.
+            These fields open blank in new projects. Budget and pricing fields require commercial access.
           </p>
         </div>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
             onChange([
               ...fields,
               {
@@ -130,8 +142,9 @@ export default function WorkflowFieldsEditor({
                 required: false,
                 dataGroup: 'general',
               },
-            ])
-          }
+            ]);
+            requestAnimationFrame(()=>focusField(fields.length));
+          }}
         >
           + Custom field
         </button>
@@ -171,8 +184,14 @@ export default function WorkflowFieldsEditor({
           ))}
         </select>
       </label>
+      {fields.length>5 && <label>Jump to field
+        <select value="" onChange={e=>{if(e.target.value)focusField(Number(e.target.value))}}>
+          <option value="">Find a field by name or section…</option>
+          {fields.map((f,i)=><option key={f.id} value={i}>{i+1}. {f.section && f.section+' · '}{f.label}</option>)}
+        </select>
+      </label>}
       <div className="field-builder-layout">
-        <div>
+        <div ref={list}>
           {!fields.length && <p>No fields configured. Add standard fields or create your own.</p>}
           {fields.map((f, index) => (
             <article className="field-definition" key={f.id}>
@@ -235,7 +254,8 @@ export default function WorkflowFieldsEditor({
                   <textarea
                     key={f.id + 'options'}
                     aria-label="Choices (one per line)"
-                    defaultValue={(f.options || []).join('\n')}
+                    value={(f.options || []).join('\n')}
+                    onChange={e=>update(f.id,{options:e.target.value.split('\n')})}
                     onBlur={(e) =>
                       update(f.id, {
                         options: e.target.value
@@ -274,11 +294,7 @@ export default function WorkflowFieldsEditor({
                   type="button"
                   aria-label={'Move field ' + (index + 1) + ' up'}
                   disabled={!index}
-                  onClick={() => {
-                    const next = [...fields];
-                    [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                    onChange(next);
-                  }}
+                  onClick={() => move(index,index - 1)}
                 >
                   ↑
                 </button>
@@ -286,11 +302,7 @@ export default function WorkflowFieldsEditor({
                   type="button"
                   aria-label={'Move field ' + (index + 1) + ' down'}
                   disabled={index === fields.length - 1}
-                  onClick={() => {
-                    const next = [...fields];
-                    [next[index + 1], next[index]] = [next[index], next[index + 1]];
-                    onChange(next);
-                  }}
+                  onClick={() => move(index,index + 1)}
                 >
                   ↓
                 </button>
@@ -315,8 +327,8 @@ export default function WorkflowFieldsEditor({
               ) : f.type === 'select' ? (
                 <select disabled>
                   <option>Select…</option>
-                  {f.options?.map((option) => (
-                    <option key={option}>{option}</option>
+                  {f.options?.map((option,index) => (
+                    <option key={index}>{option}</option>
                   ))}
                 </select>
               ) : (

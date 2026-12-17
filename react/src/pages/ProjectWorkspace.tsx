@@ -1,3 +1,4 @@
+import {compatibleWorkflows,type Template} from '../workflow-catalog';
 import {isTaskAssignee,canRecordTaskTime,canApproveTaskTime} from '../api';
 import ToneSelect from '../components/ToneSelect';
 import {taskStatuses} from '../project-utils';
@@ -242,7 +243,12 @@ function ObjectDetails({
                   }
                 />
               )}
-            </label></Fragment>
+            </label>
+            {field.projectField==='title' && field.type==='text' && node.canEdit && field.canEdit!==false
+              && !values[field.id] && project.title && project.title!=='Untitled project' && project.fieldAccess?.title!=='hidden' &&
+              <button type="button" className="reuse-title" disabled={busy}
+                onClick={()=>setValues(current=>({...current,[field.id]:project.title}))}>Use record name</button>}
+            </Fragment>
           ))}
           {node.canEdit && <div className="form-actions"><button className="primary" disabled={busy||!changed}>Save object fields</button>{saved&&!changed&&<span role="status">Object fields saved</span>}</div>}
         </form>
@@ -483,10 +489,10 @@ export default function ProjectWorkspace({
     async function start() {
       try {
         const result=await load();
-        if(!result.workflow&&result.canAttach){const catalog = await request<{ workflows: { id: string; name: string }[] }>(
+        if(!result.workflow&&result.canAttach){const catalog = await request<{workflows:Template[]}>(
           '/workflow-templates',
         );
-        if (active) setTemplates(catalog.workflows);}
+        if (active) setTemplates(compatibleWorkflows(catalog.workflows,project.type));}
       } catch (e) {
         if (active) setError((e as Error).message);
       } finally {
@@ -497,7 +503,7 @@ export default function ProjectWorkspace({
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [load,project.type]);
   const refresh = useCallback(async () => {
     await Promise.all([load(), onRefresh()]);
   }, [load, onRefresh]);

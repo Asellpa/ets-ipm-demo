@@ -1,7 +1,7 @@
 const {backendPort,stopBackend}=require('./backend-lifecycle.cjs');
 const{test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
 test('appearance preferences are authenticated, account-scoped, validated and durable across restart',async()=>{
- const root=path.join(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-preferences-'));let port;fs.copyFileSync(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));let server;
+ const root=path.join(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-preferences-'));let port;require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));let server;
  async function start(){server=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:dir},stdio:'pipe'});port=await backendPort(server);}
  async function stop(){if(server?.exitCode===null){await stopBackend(server)}}
  async function call(cookie,route,method='GET',body){const r=await fetch('http://127.0.0.1:'+port+'/api'+route,{method,headers:{cookie:cookie||'','content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return{status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}

@@ -5,9 +5,12 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ets-ipm-playwright-'));
-fs.copyFileSync(path.join(root,'tests','fixtures','legacy-seed.json'),path.join(temp,'seed.json'));
+require('../fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests','fixtures','legacy-seed.json'),path.join(temp,'seed.json'));
 const child=spawn(process.execPath,[path.join(root,'server.js')],{
- env:{...process.env,PORT:'5174',ETS_DATA_DIR:temp},stdio:'inherit'
+ env:{
+  ...process.env, NODE_ENV:'test', HOST:'127.0.0.1', PORT:'5174', ETS_DATA_DIR:temp,
+  AUTH_MODE:'local', DATABASE_URL:'', ETS_FILE_DIR:'', SESSION_COOKIE_SECURE:'false'
+ },stdio:'inherit'
 });
 let closed=false;
 function cleanup(){if(closed)return;closed=true;child.kill();fs.rmSync(temp,{recursive:true,force:true});}

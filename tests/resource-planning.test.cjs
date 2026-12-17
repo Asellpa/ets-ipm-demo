@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {spawn}=require('node:child_process');
 test('workflow planning, dated capacity and append-only time logging',async()=>{
  const root=path.resolve(__dirname,'..'),data=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-hours-'));let port,diagnostic='';
- fs.copyFileSync(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(data,'seed.json'));
+ require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(data,'seed.json'));
  const server=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:data},stdio:['ignore','pipe','pipe']});server.stderr.on('data',chunk=>{diagnostic+=chunk});
  const ready=new Promise((resolve,reject)=>{let output='';server.stdout.on('data',chunk=>{output+=chunk;const match=output.match(/running on port (\d+)/);if(match){port=Number(match[1]);resolve()}});server.once('error',reject);server.once('exit',code=>reject(Error('Isolated backend exited '+code+': '+diagnostic)))});
  try{

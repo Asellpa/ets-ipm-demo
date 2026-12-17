@@ -40,6 +40,7 @@ test('security events survive API restarts and cleanup; only Sysadmin can read t
   const deniedReset=await call(worker.cookie,'/admin/users/admin/password','POST',{password:privateText});assert.equal(deniedReset.status,403);
   const updated=await call(cookie,'/admin/users/worker','PATCH',{username:'Renamed worker',userId:'322',profileDetails:{'field-private':privateText},position:privateText});assert.equal(updated.status,200);
   const reset=await call(cookie,'/admin/users/worker/password','POST',{password:resetPassword});assert.equal(reset.status,200);assert.equal((await login('Renamed worker','322',resetPassword)).status,200);
+  assert.equal((await call(worker.cookie, '/bootstrap')).status, 401, 'reset revokes the prior session');
   const created=await call(cookie,'/admin/users','POST',{name:'New worker',username:'New worker',userId:'323',password:privateText,profileId:'prof-tse'});assert.equal(created.status,201);
   assert.equal((await call(cookie,'/admin/users/worker/offboard','POST',{reason:privateText})).status,200);
   const teamCreated=await call(cookie,'/users','POST',{name:'Team-route member',username:'team-route',userId:'324',profileId:'prof-tse'});assert.equal(teamCreated.status,201);

@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const {backendPort,stopBackend}=require(path.join(root,'tests/backend-lifecycle.cjs'));
 test('application capabilities, object and field restrictions, live role changes and application-only copies remain distinct',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-role-review-'));
- fs.copyFileSync(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
+ require('./fixtures/write-seed.cjs').writeTestSeed(path.join(root,'tests/fixtures/legacy-seed.json'),path.join(dir,'seed.json'));
  const server=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:dir},stdio:'pipe'});
  const same=assert.equal,ok=assert.ok;
  try{

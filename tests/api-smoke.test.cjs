@@ -8,11 +8,20 @@ const {backendPort,stopBackend}=require('./backend-lifecycle.cjs');
 const ROOT=path.resolve(__dirname,'..');
 test('isolated API smoke test: authentication, permissions, project and task lifecycle',async()=>{
  const data=fs.mkdtempSync(path.join(os.tmpdir(),'ets-ipm-qa-'));
- fs.copyFileSync(path.join(ROOT,'tests','fixtures','legacy-seed.json'),path.join(data,'seed.json'));
+ require('./fixtures/write-seed.cjs').writeTestSeed(path.join(ROOT,'tests','fixtures','legacy-seed.json'),path.join(data,'seed.json'));
  const server=spawn(process.execPath,[path.join(ROOT,'server.js')],{env:{...process.env,PORT:'0',ETS_DATA_DIR:data},stdio:'pipe'});
  try{
   const base='http://127.0.0.1:'+await backendPort(server);
-  const unauth=await fetch(base+'/api/bootstrap');assert.equal(unauth.status,401);
+  for (const route of [
+   '/bootstrap', '/admin/users', '/admin/security-events', '/workflow-templates',
+   '/field-config', '/clients', '/checklists', '/feedback', '/export.json', '/export.csv'
+  ]) {
+   const unauth = await fetch(base + '/api' + route);
+   assert.equal(unauth.status, 401, route);
+   assert.equal(unauth.headers.get('cache-control'), 'no-store', route);
+   assert.equal(unauth.headers.get('set-cookie'), null, route);
+   await unauth.body.cancel();
+  }
   const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:'Stephan',id:'123',password:'Testing'})});
   assert.equal(login.status,200,'Seed administrator login failed');
   const cookie=login.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie,'No session cookie');
