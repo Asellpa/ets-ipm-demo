@@ -36,3 +36,7 @@ Independent always-on hosting, company identity/MFA, PostgreSQL deployment/data 
 ## Verification for this change
 
 Record build/lint, isolated API results, browser navigation/regression evidence and any skipped checks in the release/PR. The new navigation coverage checks desktop document/menu scroll separation, short screens, both themes, mobile dismissal, dirty settings, existing role visibility and keyboard/enlarged-text navigation. No customer records are edited by these checks.
+
+## Security review references — 17 December 2026
+
+The original 18 security checks, the additional 20 controls, object-level access testing and the Security/Login/Data/Threat map/Launch reference areas are consolidated in [SECURITY_REVIEW_PLAN.md](SECURITY_REVIEW_PLAN.md). Priorities describe the review order; retaining the checklist is not a security pass or an implementation change. Conditional AI, webhook, storage and database controls require an applicability check.
