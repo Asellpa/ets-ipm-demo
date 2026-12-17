@@ -8,6 +8,10 @@ The local demo remains available. The production candidate adds PostgreSQL persi
 
 ## Documentation
 
+- Codex continuation: [engineering handover](docs/CODEX_HANDOVER.md).
+- Current demo queue: [demo backlog](docs/DEMO_BACKLOG.md).
+- Planned security assessment: [security review plan](docs/SECURITY_REVIEW_PLAN.md).
+
 - Users and administrators: **Help & guides** in the application, or [user guide](docs/guides/USER_GUIDE.md).
 - IT/deployment: [production operations](docs/PRODUCTION_OPERATIONS.md).
 - Recovery: [backup and restore](docs/RECOVERY.md).
