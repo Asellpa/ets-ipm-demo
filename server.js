@@ -25,6 +25,9 @@ const Pg=require('./production/postgres-store.cjs');
 const store=process.env.DATABASE_URL?Pg.create():null;
 const Files=require('./production/files.cjs');
 const sessions = Pg.securityMap('sessions');
+// Browsers share cookies across ports on the same host. Keep TEST separate.
+const testInstance = process.env.ETS_TEST_INSTANCE === '1';
+const sessionCookie = testInstance ? 'ets_test_session' : 'ets_session';
 const tokenKey=token=>crypto.createHash('sha256').update(String(token)).digest('hex');
 const RequestSecurity=require('./request-security');
 const Records=require('./record-validation');
@@ -119,7 +122,7 @@ function applyAccountStatus(target, patch){
   target.active=patch.active;
   if(!target.active) revokeUserSessions(target.id);
 }
-function sessionOf(req){const t=cookies(req).ets_session,key=t&&tokenKey(t),s=key&&sessions.get(key);if(s&&(Date.now()-s.createdAt>28800000||Date.now()-(s.lastActive||s.createdAt)>1800000)){sessions.delete(key);return null;}if(s){s.lastActive=Date.now();sessions.set(key,s);}return s;}
+function sessionOf(req){const t=cookies(req)[sessionCookie],key=t&&tokenKey(t),s=key&&sessions.get(key);if(s&&(Date.now()-s.createdAt>28800000||Date.now()-(s.lastActive||s.createdAt)>1800000)){sessions.delete(key);return null;}if(s){s.lastActive=Date.now();sessions.set(key,s);}return s;}
 function currentUser(req,db){if(process.env.AUTH_MODE==='proxy')return Production.identity(req,db);const s=sessionOf(req);return s&&db.users.find(u=>u.id===s.userId&&u.active);}
 function profileOf(db,u){ return db.profiles.find(p=>p.id===u?.profileId); }
 function perms(db,u){ return profileOf(db,u)?.permissions || {}; }
@@ -189,11 +192,11 @@ async function handle(req,res){ let release;try{
     if(!user||!user.active||!verifyPassword(b.password,user)){if(user&&!user.active)req.securityEvent.reason='inactive_account';else if(user&&(!user.passwordSalt||!/^([a-f0-9]{128})$/i.test(user.passwordHash||'')))req.securityEvent.reason='credential_unavailable';RequestSecurity.failed(req,login);return send(res,401,{error:'Invalid credentials or inactive account'});}RequestSecurity.succeeded(req,login);
     req.securityEvent.actor=SecurityEvents.account(user);
     const token=crypto.randomBytes(32).toString('hex'); sessions.set(tokenKey(token),{userId:user.id,createdAt:Date.now(),lastActive:Date.now()}); user.lastLoginAt=now(); write(db);
-    return send(res,200,{ok:true,user:user.name},'application/json',{'Set-Cookie':`ets_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${RequestSecurity.secureCookie(req)?'; Secure':''}`});
+    return send(res,200,{ok:true,user:user.name},'application/json',{'Set-Cookie':`${sessionCookie}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${RequestSecurity.secureCookie(req)?'; Secure':''}`});
   }
   if(req.method==='POST'&&u.pathname==='/api/logout'){
     const db=read(),user=currentUser(req,db);req.securityEvent.account=SecurityEvents.account(user);await securityEvents.begin(req,db,user);
-    const t=cookies(req).ets_session; if(t)sessions.delete(tokenKey(t));
+    const t=cookies(req)[sessionCookie]; if(t)sessions.delete(tokenKey(t));
     return send(res,200,{ok:true},'application/json',{'Set-Cookie':'ets_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(RequestSecurity.secureCookie(req)?'; Secure':'')});
   }
 
@@ -700,6 +703,12 @@ const server=http.createServer(async(req,res)=>{
  }
 });
 server.requestTimeout=30000;server.headersTimeout=15000;server.keepAliveTimeout=5000;
-async function start(){if(store)await store.check();await securityEvents.started();ready=true;server.listen(PORT,process.env.HOST||(process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1'),()=>console.log(`ETS IPM running on port ${server.address().port}`));}
+async function start(){if(store)await store.check();await securityEvents.started();ready=true;server.listen(PORT,process.env.HOST||(process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1'),()=>{
+  const port=server.address().port;
+  if(testInstance && process.send){
+    process.once('disconnect',()=>process.emit('SIGTERM'));
+    process.send({port});
+  } else console.log(`ETS IPM running on port ${port}`);
+});}
 start().catch(e=>{console.error('Startup failed: '+e.message);process.exit(1);});
 for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{ready=false;server.close(async()=>{if(store)await store.close();process.exit(0);});setTimeout(()=>process.exit(1),15000).unref();});

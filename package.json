@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
+    "staging": "node react/staging.mjs",
     "test:api": "node --test --test-concurrency=1 tests/*.test.cjs",
     "qa:react": "npm --prefix react run build && npm --prefix react run lint && npm run test:api",
     "test:e2e": "playwright test",

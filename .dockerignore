@@ -8,3 +8,6 @@ secrets
 backups
 test-results
 playwright-report
+
+.ipm-test
+react/dist-test

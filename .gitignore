@@ -18,3 +18,9 @@ private-files/
 # Demo project-reset backups and temporary replacement files contain private records.
 data/db.json.before-project-clear-*
 data/db.json.clear-*
+
+# Local TEST instance, private records and separate frontend builds.
+/.ipm-test/
+/react/dist-test/
+/react/dist/
+/react/tsconfig.tsbuildinfo

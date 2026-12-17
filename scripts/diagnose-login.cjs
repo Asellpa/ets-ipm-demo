@@ -56,28 +56,12 @@ function diagnose(dataDir,username,password){
   note:'Read-only password verification. Hashes cannot be compared directly after a reset because each reset creates a new salt. Backups describe saved snapshots, not necessarily the state immediately before a failed login.',
   files:selected.map(item=>inspectFile(dataDir,item,username,password))};
 }
-function hiddenPassword(){
- if(!process.stdin.isTTY||typeof process.stdin.setRawMode!=='function')throw Error('Run in an interactive terminal for hidden password entry, or use --password-stdin with a secure local input source.');
- return new Promise((resolve,reject)=>{
-  let value='',finished=false;const wasRaw=Boolean(process.stdin.isRaw);
-  process.stdout.write('Existing password to check locally (hidden): ');
-  const finish=error=>{if(finished)return;finished=true;process.stdin.off('data',read);process.stdin.off('end',ended);process.stdin.setRawMode(wasRaw);process.stdin.pause();process.stdout.write('\n');error?reject(error):resolve(value);};
-  const ended=()=>finish(Error('Password input ended; no records changed.'));
-  function read(chunk){for(const c of chunk.toString('utf8')){
-   if(c==='\u0003'){finish(Error('Cancelled; no records changed.'));return;}
-   if(c==='\r'||c==='\n'){finish();return;}
-   if(c==='\u007f'||c==='\b')value=Array.from(value).slice(0,-1).join('');
-   else if(c>=' ')value+=c;
-   if(Buffer.byteLength(value)>4096){finish(Error('Password input is too long.'));return;}
-  }}
-  process.stdin.setRawMode(true);process.stdin.resume();process.stdin.on('data',read);process.stdin.once('end',ended);
- });
-}
+const hiddenPassword=require('./hidden-password.cjs');
 async function main(argv=process.argv.slice(2)){
  const opts=options(argv);if(opts.help){process.stdout.write(HELP);return;}
  if(process.env.NODE_ENV==='production'||process.env.DATABASE_URL||process.env.DATABASE_URL_FILE)throw Error('This diagnostic is for local JSON demos. It does not inspect a production/PostgreSQL account.');
  const files=discover(opts.dataDir);if(!files.length)throw Error('No current JSON database or recognised local maintenance backups found.');
- let password=opts.stdin?fs.readFileSync(0,'utf8').replace(/\r?\n$/,''):await hiddenPassword();
+ let password=opts.stdin?fs.readFileSync(0,'utf8').replace(/\r?\n$/,''):await hiddenPassword('Existing password to check locally (hidden): ');
  if(!password||Buffer.byteLength(password)>4096)throw Error('Enter a non-empty password of at most 4096 bytes.');
  const result=diagnose(opts.dataDir,opts.user,password);password='';
  process.stdout.write(JSON.stringify(result,null,2)+'\n');
