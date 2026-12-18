@@ -2,6 +2,23 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes, scryptSync } = require('node:crypto');
+const hiddenPassword = require('./hidden-password.cjs');
+
+async function promptTestPassword() {
+  const value = await hiddenPassword(
+    'New TEST-only password for tester, 12+ characters (hidden): ',
+  );
+  if (value !== (await hiddenPassword('Confirm TEST password (hidden): ')))
+    throw Error('Passwords did not match.');
+  return value;
+}
+
+function testCredentials(password) {
+  if (password.trim().length < 12 || Buffer.byteLength(password) > 4096)
+    throw Error('Choose a TEST-only password of at least 12 characters.');
+  const passwordSalt = randomBytes(16).toString('hex');
+  return { passwordSalt, passwordHash: scryptSync(password, passwordSalt, 64).toString('hex') };
+}
 
 function privateDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -9,27 +26,33 @@ function privateDirectory(dir) {
     throw Error('TEST requires a dedicated directory without links.');
 }
 
+function readTestDatabase(data) {
+  if (!fs.lstatSync(data, { throwIfNoEntry: false })?.isDirectory())
+    throw Error('Missing or linked .ipm-test directory. Check the TEST checkout.');
+  const file = path.join(data, 'db.json');
+  const existing = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!existing) return null;
+  if (existing.isFile() && existing.nlink === 1) {
+    const original = fs.readFileSync(file, 'utf8');
+    let db;
+    try {
+      db = JSON.parse(original);
+    } catch {
+      // Do not print a parser error containing a snippet of private records.
+      throw Error('Invalid JSON in the TEST database.');
+    }
+    if (db?.testInstance === true) return { file, original, db };
+  }
+  throw Error('Unrecognised database in .ipm-test.');
+}
+
 async function prepareTestData(root, newPassword) {
   const data = path.join(root, '.ipm-test');
   const files = path.join(data, 'files');
-  const db = path.join(data, 'db.json');
   privateDirectory(data);
-  const existing = fs.lstatSync(db, { throwIfNoEntry: false });
-  if (existing) {
-    if (
-      !existing.isFile() ||
-      existing.nlink !== 1 ||
-      JSON.parse(fs.readFileSync(db, 'utf8')).testInstance !== true
-    )
-      throw Error('Unrecognised database in .ipm-test. Refusing to start.');
-  } else {
+  if (!readTestDatabase(data)) {
     if (fs.readdirSync(data).length)
       throw Error('Incomplete TEST data directory. Refusing to reinitialise it.');
-    const password = await newPassword();
-    if (password.trim().length < 12 || Buffer.byteLength(password) > 4096)
-      throw Error('Choose a TEST-only password of at least 12 characters.');
-    const passwordSalt = randomBytes(16).toString('hex');
-    const passwordHash = scryptSync(password, passwordSalt, 64).toString('hex');
     const users = [
       {
         id: 'test-admin',
@@ -37,8 +60,7 @@ async function prepareTestData(root, newPassword) {
         username: 'tester',
         userId: '9001',
         profileId: 'prof-app-admin',
-        passwordSalt,
-        passwordHash,
+        ...testCredentials(await newPassword()),
       },
       {
         id: 'test-lead',
@@ -55,7 +77,7 @@ async function prepareTestData(root, newPassword) {
         profileId: 'prof-tse',
       },
     ];
-    fs.writeFileSync(db, JSON.stringify({ testInstance: true, users }), {
+    fs.writeFileSync(path.join(data, 'db.json'), JSON.stringify({ testInstance: true, users }), {
       flag: 'wx',
       mode: 0o600,
     });
@@ -105,4 +127,11 @@ function testEnvironment({ data, files }, origin) {
     SESSION_COOKIE_SECURE: String(origin.startsWith('https://')),
   };
 }
-module.exports = { prepareTestData, testEndpoint, testEnvironment };
+module.exports = {
+  prepareTestData,
+  testEndpoint,
+  testEnvironment,
+  promptTestPassword,
+  testCredentials,
+  readTestDatabase,
+};

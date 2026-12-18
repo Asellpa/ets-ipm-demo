@@ -8,7 +8,6 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath, URL } from 'node:url';
 import { build, preview } from 'vite';
-import hiddenPassword from '../scripts/hidden-password.cjs';
 import staging from '../scripts/staging-data.cjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -17,12 +16,7 @@ const project = path.resolve(root, '..');
 async function password() {
   if (process.argv.includes('--password-stdin'))
     return fs.readFileSync(0, 'utf8').replace(/\r?\n$/, '');
-  const value = await hiddenPassword(
-    'New TEST-only password for tester, 12+ characters (hidden): ',
-  );
-  if (value !== (await hiddenPassword('Confirm TEST password (hidden): ')))
-    throw Error('Passwords did not match.');
-  return value;
+  return staging.promptTestPassword();
 }
 
 async function start() {

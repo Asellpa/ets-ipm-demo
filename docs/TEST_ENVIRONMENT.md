@@ -47,6 +47,25 @@ npm run staging
 
 Keep `.ipm-test/` private. It contains the test database, salted password verifier, security history and private files. The launcher keeps TEST builds in `react/dist-test/`. It ignores demo database and file locations and starts the API with local authentication. If port 5275 is busy, check whether TEST is already open. Never run demo setup or clearing commands to update TEST.
 
+## Reset the TEST password
+
+If you are signed in as `tester`, check the yellow TEST banner and open **Manage Users**. On the **Test Admin** row choose **Reset password**, enter a new password and select **Update password**. Sign in again.
+
+If you are locked out, use PowerShell on the laptop hosting TEST. Save any open TEST work, then press Ctrl+C in **only the TEST terminal**. This signs out TEST sessions. Leave DEMO and the tunnel running.
+
+Run each line separately and stop on any error. Check that the status shows a clean `staging` branch before pulling.
+
+```powershell
+Set-Location "$HOME\Desktop\IPM\ets-ipm-test"
+git status --short --branch
+git pull --ff-only origin staging
+npm run staging:reset-password
+```
+
+Enter a new, unique TEST password of at least 12 characters twice at the hidden prompts. After the success message run `npm run staging:tunnel` for the Windows tunnel or `npm run staging` for local use. Sign in as `tester` with User ID `9001`.
+
+The command only updates the original active TEST Admin's password and change timestamp. It records the reset in the private TEST security history. Projects, workflows, permissions, other accounts and files stay in place. If Cloudflare denies access before the ETS login page, check the TEST Access policy separately.
+
 ## Configure test.etsdwc.com
 
 The domain should reach the **Windows TEST copy** through Cloudflare Access and the existing Windows tunnel. The Codex preview is a separate, personal instance with its own data. Keep the demo terminals, route, DNS and policy unchanged.
