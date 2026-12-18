@@ -4,18 +4,35 @@ const path = require('node:path');
 const { randomBytes, scryptSync } = require('node:crypto');
 const hiddenPassword = require('./hidden-password.cjs');
 
-async function promptTestPassword() {
-  const value = await hiddenPassword(
-    'New TEST-only password for tester, 12+ characters (hidden): ',
-  );
-  if (value !== (await hiddenPassword('Confirm TEST password (hidden): ')))
-    throw Error('Passwords did not match.');
-  return value;
+function passwordError(value) {
+  if (!value) return 'No characters received. Type directly and check that stars appear.';
+  if (Buffer.byteLength(value) > 4096) return 'Password input is too long.';
+  if (value.trim().length < 12)
+    return 'Use at least 12 characters. Leading and trailing spaces do not count.';
+  return '';
+}
+
+async function promptTestPassword(input = process.stdin, output = process.stdout) {
+  const read = (label) => hiddenPassword(label, { input, output, mask: true });
+  output.write('TEST only. Each character appears as *. Press Ctrl+C to cancel.\n');
+  for (;;) {
+    const value = await read('New password for tester (12+ characters): ');
+    const error = passwordError(value);
+    if (error) {
+      output.write(error + '\n');
+      continue;
+    }
+    const confirmation = await read('Confirm TEST password: ');
+    if (value === confirmation) return value;
+    output.write(
+      (confirmation ? 'Passwords did not match.' : 'No confirmation received.') + ' Try again.\n',
+    );
+  }
 }
 
 function testCredentials(password) {
-  if (password.trim().length < 12 || Buffer.byteLength(password) > 4096)
-    throw Error('Choose a TEST-only password of at least 12 characters.');
+  const error = passwordError(password);
+  if (error) throw Error(error);
   const passwordSalt = randomBytes(16).toString('hex');
   return { passwordSalt, passwordHash: scryptSync(password, passwordSalt, 64).toString('hex') };
 }

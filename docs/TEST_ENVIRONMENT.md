@@ -26,7 +26,7 @@ npm ci --prefix react
 npm run staging
 ```
 
-1. At the first prompt, choose a new TEST-only password of at least 12 characters. Type it twice. Input is hidden. Never reuse a demo password.
+1. At the first prompt, choose a new TEST-only password of at least 12 characters. Type it twice. Each character appears as `*`. Never reuse a demo password.
 2. Open [TEST on this computer](http://127.0.0.1:5275). Sign in as `tester` with user ID `9001` and the password you just set.
 3. Test Admin has the business Admin profile. Test Lead and Test Engineer are synthetic assignment targets with no sign-in credentials. The app uses its built-in workflows. No live accounts, custom templates, files or projects are imported.
 4. Try duplicating Projects in Project Settings, adding a recurring task and saving the workflow. Check it in + New project, save a synthetic project, archive the copy and confirm the saved project still opens. See the [workflow review](WORKFLOW_REVIEW.md).
@@ -62,7 +62,9 @@ git pull --ff-only origin staging
 npm run staging:reset-password
 ```
 
-Enter a new, unique TEST password of at least 12 characters twice at the hidden prompts. After the success message run `npm run staging:tunnel` for the Windows tunnel or `npm run staging` for local use. Sign in as `tester` with User ID `9001`.
+1. At **New password for tester**, type a unique TEST password of at least 12 characters. Each character appears as `*`. Leading and trailing spaces do not count toward the minimum. If Ctrl+V produces no stars, type directly or use the terminal's Paste menu. Keep the password out of shell commands and chat.
+2. Press Enter once. At **Confirm TEST password**, repeat the password and press Enter. An empty, short or mismatched entry prompts you to try again. Ctrl+C cancels without saving.
+3. Wait for **TEST password updated for tester / 9001**. Then run `npm run staging:tunnel` for the Windows tunnel or `npm run staging` for local use. Sign in as `tester` with User ID `9001`.
 
 The command only updates the original active TEST Admin's password and change timestamp. It records the reset in the private TEST security history. Projects, workflows, permissions, other accounts and files stay in place. If Cloudflare denies access before the ETS login page, check the TEST Access policy separately.
 

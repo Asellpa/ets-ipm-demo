@@ -17,6 +17,8 @@ jobs:
       - run: npm ci
       - name: Windows backup, ACLs and isolated restore checks
         run: node --test tests/demo-backup.test.cjs
+      - name: TEST password prompts and isolated account recovery on Windows
+        run: node --test tests/password-prompt.test.cjs tests/staging.test.cjs
       - name: Check Windows security collector in Windows PowerShell
         run: powershell.exe -NoProfile -NonInteractive -File scripts/check-windows-security.ps1
   validate:
