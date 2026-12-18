@@ -64,6 +64,31 @@ async function prepareTestData(root, newPassword) {
   return { data, files };
 }
 
+// Cloudflare terminates HTTPS and connects to the Windows listener over loopback.
+// A Codex preview has its own hostname and requires a non-loopback listener.
+function testEndpoint(args, previewHost) {
+  const port = 5275;
+  const cloud = args.includes('--cloud');
+  const tunnel = args.includes('--tunnel');
+  const testHost = 'test.etsdwc.com';
+  if (cloud && tunnel) throw Error('Choose either the Cloud preview or the Windows tunnel.');
+  if (
+    cloud &&
+    (!previewHost ||
+      !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(previewHost) ||
+      previewHost === 'demo.etsdwc.com' ||
+      previewHost === testHost)
+  )
+    throw Error('Use the exact hostname of a private Cloud preview.');
+  const hostname = tunnel ? testHost : cloud ? previewHost : undefined;
+  return {
+    port,
+    host: cloud ? '0.0.0.0' : '127.0.0.1',
+    allowedHosts: hostname ? [hostname] : [],
+    origin: hostname ? 'https://' + hostname : 'http://127.0.0.1:' + port,
+  };
+}
+
 function testEnvironment({ data, files }, origin) {
   // Use an allowlist. In particular DATABASE_URL_FILE, proxy identity settings,
   // the demo's origin and its data paths must never reach this child process.
@@ -80,4 +105,4 @@ function testEnvironment({ data, files }, origin) {
     SESSION_COOKIE_SECURE: String(origin.startsWith('https://')),
   };
 }
-module.exports = { prepareTestData, testEnvironment };
+module.exports = { prepareTestData, testEndpoint, testEnvironment };

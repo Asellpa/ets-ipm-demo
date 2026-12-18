@@ -6,7 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { fork } = require('node:child_process');
 const { once } = require('node:events');
-const { prepareTestData, testEnvironment } = require('../scripts/staging-data.cjs');
+const { prepareTestData, testEndpoint, testEnvironment } = require('../scripts/staging-data.cjs');
 const { stopBackend } = require('./backend-lifecycle.cjs');
 
 function temporaryRoot(t) {
@@ -99,4 +99,34 @@ test('TEST uses synthetic identities, a private API and a different session cook
   } finally {
     await stopBackend(child);
   }
+});
+
+test('Cloudflare TEST uses the exact secure origin and a loopback-only listener', () => {
+  const previewHost = 'private.example.com';
+  const endpoint = testEndpoint(['--tunnel'], previewHost);
+  assert.deepEqual(endpoint, {
+    host: '127.0.0.1',
+    port: 5275,
+    allowedHosts: ['test.etsdwc.com'],
+    origin: 'https://test.etsdwc.com',
+  });
+  const env = testEnvironment({ data: 'test', files: 'test-files' }, endpoint.origin);
+  assert.equal(env.APP_ORIGINS, 'https://test.etsdwc.com');
+  assert.equal(env.SESSION_COOKIE_SECURE, 'true');
+  assert.equal(env.HOST, '127.0.0.1');
+  assert.deepEqual(testEndpoint([], previewHost), {
+    host: '127.0.0.1',
+    port: 5275,
+    allowedHosts: [],
+    origin: 'http://127.0.0.1:5275',
+  });
+  assert.deepEqual(testEndpoint(['--cloud'], previewHost), {
+    host: '0.0.0.0',
+    port: 5275,
+    allowedHosts: [previewHost],
+    origin: 'https://' + previewHost,
+  });
+  assert.throws(() => testEndpoint(['--cloud', '--tunnel'], previewHost));
+  for (const bad of ['demo.etsdwc.com', 'test.etsdwc.com', '*', undefined])
+    assert.throws(() => testEndpoint(['--cloud'], bad));
 });

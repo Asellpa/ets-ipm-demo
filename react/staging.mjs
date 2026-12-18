@@ -13,11 +13,6 @@ import staging from '../scripts/staging-data.cjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const project = path.resolve(root, '..');
-const port = 5275;
-const cloud = process.argv.includes('--cloud');
-const cloudHost = cloud ? process.env.CODEX_PREVIEW_HOST : undefined;
-const host = cloudHost ? '0.0.0.0' : '127.0.0.1';
-const origin = cloudHost ? 'https://' + cloudHost : 'http://127.0.0.1:' + port;
 
 async function password() {
   if (process.argv.includes('--password-stdin'))
@@ -31,13 +26,10 @@ async function password() {
 }
 
 async function start() {
-  if (
-    cloud &&
-    (!cloudHost ||
-      !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(cloudHost) ||
-      cloudHost === 'demo.etsdwc.com')
-  )
-    throw Error('Use the exact hostname of a private Cloud preview.');
+  const { port, host, allowedHosts, origin } = staging.testEndpoint(
+    process.argv.slice(2),
+    process.env.CODEX_PREVIEW_HOST,
+  );
   const probe = net.createServer();
   probe.listen(port, host);
   await once(probe, 'listening');
@@ -103,12 +95,15 @@ async function start() {
         host,
         port,
         strictPort: true,
-        allowedHosts: cloudHost ? [cloudHost] : [],
+        allowedHosts,
         proxy: { '/api': { target: 'http://127.0.0.1:' + apiPort, changeOrigin: false } },
       },
     });
     if (stopping) return frontend.close();
-    console.log('ETS IPM TEST ready at ' + origin + ' · tester / ID 9001 · synthetic data only');
+    console.log(
+      'TEST listening on ' + host + ':' + port + ' · tester / ID 9001 · synthetic data only',
+    );
+    console.log('Sign-in address after routing is configured: ' + origin);
   } catch (error) {
     await stop(1);
     throw error;

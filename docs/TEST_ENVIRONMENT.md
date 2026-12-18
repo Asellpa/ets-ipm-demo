@@ -1,6 +1,6 @@
 # ETS IPM TEST
 
-Use TEST to try a change before deciding whether to update the demo. Look for the yellow **TEST** banner before editing anything. Enter invented data only.
+Use TEST to try a change before deciding whether to update the demo. For the Windows tunnel, follow [Configure test.etsdwc.com](#configure-testetsdwccom). Look for the yellow **TEST** banner before editing anything. Enter invented data only.
 
 | | TEST | Demo |
 | --- | --- | --- |
@@ -46,6 +46,65 @@ npm run staging
 ```
 
 Keep `.ipm-test/` private. It contains the test database, salted password verifier, security history and private files. The launcher keeps TEST builds in `react/dist-test/`. It ignores demo database and file locations and starts the API with local authentication. If port 5275 is busy, check whether TEST is already open. Never run demo setup or clearing commands to update TEST.
+
+## Configure test.etsdwc.com
+
+The domain should reach the **Windows TEST copy** through Cloudflare Access and the existing Windows tunnel. The Codex preview is a separate, personal instance with its own data. Keep the demo terminals, route, DNS and policy unchanged.
+
+### 1. Start TEST on the tunnel host
+
+Use a new PowerShell window on the laptop running the demo tunnel. On first use, run the following one line at a time. Stop on errors.
+
+```powershell
+Set-Location "$HOME\Desktop\IPM"
+git clone --single-branch --branch staging https://github.com/Asellpa/ets-ipm-demo.git ets-ipm-test
+Set-Location .\ets-ipm-test
+npm ci
+npm ci --prefix react
+npm run staging:tunnel
+```
+
+If you already have the TEST folder, skip the clone. Stop only its TEST terminal, follow [Get later changes](#get-later-changes) and use `npm run staging:tunnel` in place of `npm run staging`. Only one mode runs on port 5275 at a time.
+
+The first start asks for a TEST-only password for `tester`, user ID `9001`. The tunnel mode binds the frontend to `127.0.0.1:5275`, allows the TEST hostname and sets secure cookies for the HTTPS address. Keep this terminal open. Check the local response from a second PowerShell window.
+
+```powershell
+curl.exe --fail --silent --show-error --header "Host: test.etsdwc.com" http://127.0.0.1:5275/ | Select-String -SimpleMatch 'Use synthetic data only'
+```
+
+Expect the TEST banner text. This verifies the local origin only. Sign in through HTTPS after the access and routing steps.
+
+### 2. Protect the hostname before publishing
+
+In [Cloudflare Zero Trust](https://one.dash.cloudflare.com/), use the account that manages the demo.
+
+1. Open **Access controls → Applications → Add an application → Self-hosted**. Name it **ETS IPM TEST**.
+2. Add the public hostname `test.etsdwc.com`. Leave the path blank to protect the whole host, including `/api`. Check for existing matching applications or bypass rules.
+3. Add an **Allow** policy with **Include → Emails** for approved testers only. Select the approved login method used for the demo. Save the application. Keep the TEST allowlist separate so changes do not affect demo access.
+
+### 3. Add a route to the existing dashboard-managed tunnel
+
+Open **Networks → Connectors → Cloudflare Tunnels**. Select the healthy tunnel serving `demo.etsdwc.com` on this laptop. Choose **Edit → Published application routes → Add a published application route**. Older dashboards may call this **Public Hostnames**. Add a new route.
+
+| Field | Value |
+| --- | --- |
+| Subdomain | `test` |
+| Domain | `etsdwc.com` |
+| Path | Leave blank |
+| Service type | `HTTP` |
+| URL | `127.0.0.1:5275` |
+| HTTP Host Header | Leave unset to preserve `test.etsdwc.com` |
+
+Save the route. The dashboard normally creates the proxied DNS record. If a record already exists, check what it serves before changing it. Keep the demo route on 5175. Cloudflare handles HTTPS at the edge. The same-machine hop uses HTTP. No router or firewall port needs opening. Keep the API private.
+
+If the tunnel is locally managed, the dashboard route editor may be unavailable. The equivalent ingress rule uses hostname `test.etsdwc.com` and service `http://127.0.0.1:5275` before the catch-all. Coordinate the DNS route and any connector reload with the operator to avoid interrupting DEMO. If multiple machines run this tunnel, every connector must reach the same TEST origin or the laptop needs its own tunnel.
+
+### 4. Verify the separation
+
+- From a fresh signed-out private browser, visit `https://test.etsdwc.com/` and `https://test.etsdwc.com/api/bootstrap`. Both must be protected by Access. Check the Access policy tester for an approved and an unapproved identity. If the app is reachable before Access, remove the new TEST route until the policy is fixed.
+- After Access, look for the yellow TEST banner. Use the Windows TEST credentials and create one synthetic project. Check that the demo still opens separately and does not show the test project. Never enter customer data into TEST.
+- For a 502 response, check the TEST terminal, loopback check and service type. For a blocked host, check the launch command and Host header override. If you see DEMO, stop and check the route port.
+- The laptop, tunnel and TEST process must stay up for the domain to work. Each later update needs a restart of TEST in tunnel mode. A Git push alone leaves the running Windows copy unchanged.
 
 ## Access and promotion
 
