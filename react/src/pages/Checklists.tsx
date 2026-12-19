@@ -1,3 +1,4 @@
+import { useLocalBack } from '../components/page-back';
 import {ToneBadge} from '../components/ToneSelect';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {request} from '../api';
@@ -15,6 +16,7 @@ function RunForm({run,onSaved}:{run:Run;onSaved:()=>Promise<void>}){
 }
 export default function Checklists({embedded=false,onOpen}:{embedded?:boolean;onOpen?:()=>void}){
  const[catalog,setCatalog]=useState<Catalog|null>(null),[tab,setTab]=useState('mine'),[editing,setEditing]=useState<Template|null>(null),[lines,setLines]=useState(''),[draftItems,setDraftItems]=useState<{text:string;required:boolean}[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ useLocalBack(editing ? () => setEditing(null) : undefined, {blocked:busy});
  const[page,setPage]=useState(1),[status,setStatus]=useState('all'),[date,setDate]=useState(''),[person,setPerson]=useState('all');const[fetching,setFetching]=useState(true);const sequence=useRef(0);const[reloadKey,setReloadKey]=useState(0);
  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',scope=embedded||tab==='mine'?'mine':tab==='history'?'history':tab==='review'?'review':'templates',path='/checklists?timeZone='+encodeURIComponent(timeZone)+'&scope='+scope+'&page='+page+'&limit=25&status='+status+'&date='+date+(scope==='review'?'&userId='+encodeURIComponent(person):'');
  const currentPath=useRef(path);const load=useCallback(async()=>{if(currentPath.current!==path)return;const requestId=++sequence.current;setFetching(true);try{const next=await request<Catalog>(path);if(requestId===sequence.current&&currentPath.current===path){setCatalog(next);setError('');}}catch(e){if(requestId===sequence.current&&currentPath.current===path){setCatalog(null);setError((e as Error).message);}throw e;}finally{if(requestId===sequence.current&&currentPath.current===path)setFetching(false);}},[path]);useEffect(()=>{currentPath.current=path;void load().catch(()=>{});return()=>{currentPath.current=''}},[load,path]);

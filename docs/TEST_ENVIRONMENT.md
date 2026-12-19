@@ -32,18 +32,33 @@ npm run staging
 4. Try duplicating Projects in Project Settings, adding a recurring task and saving the workflow. Check it in + New project, save a synthetic project, archive the copy and confirm the saved project still opens. See the [workflow review](WORKFLOW_REVIEW.md).
 5. Stop TEST with Ctrl+C in its own terminal. Start it again with `npm run staging` in the TEST folder. The existing password and test records persist.
 
+## My roadmap
+
+In the yellow TEST workspace, sign in as `tester` (9001) and open **My roadmap**. **All items** shows the project plan. **My actions** narrows it to your work. Select a status count to filter, change the status directly in a row, or open a title to edit its owner, priority, deadline and notes. **New item** adds an action. Owners are planning labels. No one is notified or given new access.
+
+The initial plan is a suggested checklist drawn from the handover, backlog and recent review. It does not sync with GitHub or mark deployments complete. The first save creates `.ipm-test/roadmap.json` on this host. Later releases leave your saved plan alone, including an intentionally empty list. Only the original TEST Admin can use the tracker through the app. Anyone sharing that login or administering the host and its backups can see the plan. Keep sensitive data out of it. A conflicting save from another tab prompts you to keep a copy of your edits before reloading.
+
+**Back** returns to an open editor's parent view or the previous application page in this session. It stays inside ETS. Use the close control for modal dialogs. Signing out or changing permissions clears the page history.
+
 ## Get later changes
 
-Stop only TEST. Verify that the current folder is the separate TEST clone, the branch is `staging` and there are no unexpected local edits before pulling.
+For an existing installation, save work and stop only TEST. Leave the tunnel running. Verify that the current folder is the separate TEST clone on `staging`. Use the full reviewed TEST commit in place of the placeholder.
 
 ```powershell
 Set-Location "$HOME\Desktop\IPM\ets-ipm-test"
 git status --short --branch
-git pull --ff-only origin staging
-npm ci
-npm ci --prefix react
-npm run staging
+$testPin = '<approved 40-character TEST commit>'
+git fetch --no-tags origin staging
+if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
+$helper = git show ($testPin + ':scripts/safe-update.cjs')
+if ($LASTEXITCODE -ne 0 -or !$helper) { throw 'Update helper unavailable' }
+$helper | node - test $testPin
+if ($LASTEXITCODE -ne 0) { throw 'Stop and check the snapshot or update error' }
 ```
+
+Wait for the verified revision and matching files message before restarting. Run `npm ci` and `npm ci --prefix react` if dependencies changed. Stop on any error. Run `npm run staging:tunnel` for the tunnel or `npm run staging` for local use.
+
+The helper uses the current checkout's backup utility before a fast-forward. It verifies the database, security history, attachments and local settings before and after the change. It stops on mismatched storage, legacy workflow conversion, tracked edits or a running app. Keep both printed directories private, including the environment copy with local `.env*` files. TEST snapshots go under `../ets-ipm-test-backups`. The separate DEMO mode uses `../ets-ipm-backups` and records selected settings from the original backend terminal. The snapshots are local, unencrypted and exclude Cloudflare, Windows and service configuration. Retain a protected off-device copy.
 
 Keep `.ipm-test/` private. It contains the test database, salted password verifier, security history and private files. The launcher keeps TEST builds in `react/dist-test/`. It ignores demo database and file locations and starts the API with local authentication. If port 5275 is busy, check whether TEST is already open. Never run demo setup or clearing commands to update TEST.
 
@@ -53,12 +68,11 @@ If you are signed in as `tester`, check the yellow TEST banner and open **Manage
 
 If you are locked out, use PowerShell on the laptop hosting TEST. Save any open TEST work, then press Ctrl+C in **only the TEST terminal**. This signs out TEST sessions. Leave DEMO and the tunnel running.
 
-Run each line separately and stop on any error. Check that the status shows a clean `staging` branch before pulling.
+Run each line separately and stop on any error. Check that the status shows the `staging` branch. If the recovery command is missing, use the verified update procedure above first.
 
 ```powershell
 Set-Location "$HOME\Desktop\IPM\ets-ipm-test"
 git status --short --branch
-git pull --ff-only origin staging
 npm run staging:reset-password
 ```
 

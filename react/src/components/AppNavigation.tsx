@@ -48,8 +48,6 @@ export default function AppNavigation<Page extends string>({sections, currentPag
           {section.items.map(item => <button key={item.id} className={currentPage === item.id ? 'current' : ''} aria-current={currentPage === item.id ? 'page' : undefined} onClick={() => {
             if (!onNavigate(item.id)) return;
             setExpanded(false);
-            window.scrollTo({top: 0, behavior: 'instant'});
-            window.requestAnimationFrame(() => document.getElementById('page-heading')?.focus({preventScroll: true}));
           }}>{item.label}</button>)}
         </nav>)}
       </div>

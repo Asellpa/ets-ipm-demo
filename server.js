@@ -28,6 +28,9 @@ const sessions = Pg.securityMap('sessions');
 // Browsers share cookies across ports on the same host. Keep TEST separate.
 const testInstance = process.env.ETS_TEST_INSTANCE === '1';
 const sessionCookie = testInstance ? 'ets_test_session' : 'ets_session';
+const roadmap = testInstance && !store && process.env.AUTH_MODE === 'local' &&
+  process.env.NODE_ENV !== 'production' && path.basename(DATA) === '.ipm-test'
+  ? require('./scripts/test-roadmap.cjs') : null;
 const tokenKey=token=>crypto.createHash('sha256').update(String(token)).digest('hex');
 const RequestSecurity=require('./request-security');
 const Records=require('./record-validation');
@@ -197,13 +200,20 @@ async function handle(req,res){ let release;try{
   if(req.method==='POST'&&u.pathname==='/api/logout'){
     const db=read(),user=currentUser(req,db);req.securityEvent.account=SecurityEvents.account(user);await securityEvents.begin(req,db,user);
     const t=cookies(req)[sessionCookie]; if(t)sessions.delete(tokenKey(t));
-    return send(res,200,{ok:true},'application/json',{'Set-Cookie':'ets_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(RequestSecurity.secureCookie(req)?'; Secure':'')});
+    return send(res,200,{ok:true},'application/json',{'Set-Cookie':sessionCookie+'=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(RequestSecurity.secureCookie(req)?'; Secure':'')});
   }
 
   let A=null;
   if(u.pathname.startsWith('/api/')){ A=requireAuth(req,res); if(!A)return; }
   const db=A?.db, user=A?.user, ps=A?.permissions||{};
   if(req.securityEvent)await securityEvents.begin(req,db,user);
+
+  if(u.pathname==='/api/test/roadmap'){
+    if(!roadmap?.permitted(db,user)) return send(res,404,{error:'Page unavailable'});
+    if(!['GET','PUT'].includes(req.method)) return send(res,405,{error:'Method not allowed'});
+    const update=req.method==='PUT' ? await body(req) : undefined;
+    return send(res,200,roadmap.access(DATA,update));
+  }
 
   if(u.pathname==='/api/admin/security-events'){
     if(!isSystemAdmin(user))return send(res,403,{error:'System Administrator access required'});
@@ -307,7 +317,7 @@ async function handle(req,res){ let release;try{
     if(previousValidator?.stateFingerprint===stateFingerprint&&req.headers['if-none-match']===previousValidator.etag)return send(res,304,'','text/plain',{'ETag':previousValidator.etag});
     const visibleIds=new Set(visibleProjects.map(p=>p.id));
     const notifications=db.notifications.filter(n=>!n.capacityWarningId||n.capacityUserId===user.id||ps.manageCapacityWarnings).filter(n=>Assignment.canReadNotice(n,user)).filter(n=>!n.workflowNodeId||project(db,n.projectId)&&WF.canRead(db,project(db,n.projectId),user,ps,n.workflowNodeId));
-    const packet={workDate,authMode:process.env.AUTH_MODE==='proxy'?'proxy':'local',actorId:user.id,projectTypes:DemoConfig.types(db),preferences:{appearance:['light','dark','system'].includes(user.preferences?.appearance)?user.preferences.appearance:'system'},user:user.name,userId:user.userId,profile:profileOf(db,user)?.name,permissions:ps,clients:require('./clients').options(db,ps),
+    const packet={...(roadmap?.permitted(db,user)?{testRoadmap:true}:{}),workDate,authMode:process.env.AUTH_MODE==='proxy'?'proxy':'local',actorId:user.id,projectTypes:DemoConfig.types(db),preferences:{appearance:['light','dark','system'].includes(user.preferences?.appearance)?user.preferences.appearance:'system'},user:user.name,userId:user.userId,profile:profileOf(db,user)?.name,permissions:ps,clients:require('./clients').options(db,ps),
       users:db.users.filter(x=>x.active).map(x=>({id:x.id,name:x.name,position:x.position,capacity:x.capacity,resourceEnabled:isResource(x),profileId:x.profileId})),
       projectLinks:[],
       projects:visibleProjects.map(p=>safeProject(p,ps,db,user)),workflowSummaries:Object.fromEntries(visibleProjects.filter(p=>canReadTask({},ps,p,db,user)&&db.projectWorkflows[p.id]).map(p=>{const w=WF.view(db,p,user,ps);return [p.id,{name:w.name,completed:w.completed,total:w.total,isComplete:w.isComplete,active:w.nodes.filter(n=>!n.parent&&n.status==='In progress').map(n=>n.name)}]})),

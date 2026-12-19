@@ -1,3 +1,4 @@
+import { useLocalBack } from '../components/page-back';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { request } from '../api';
 import WorkflowDesigner, {
@@ -221,6 +222,9 @@ export default function Configuration({ onDefaults }: { onDefaults: () => void }
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  // Returning to the library keeps its drafts and save controls mounted.
+  useLocalBack(editing ? () => setEditing('') : undefined, { blocked: busy, keepDraft: true });
 
   if (!settings || !config)
     return error ? (

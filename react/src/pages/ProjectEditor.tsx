@@ -1,3 +1,4 @@
+import { useLocalBack } from '../components/page-back';
 import { useEffect, useState, type FormEvent } from 'react';
 import { compatibleWorkflows, eligibleTypes, type Template } from '../workflow-catalog';
 import { request, type Project } from '../api';
@@ -138,6 +139,7 @@ export default function ProjectEditor({
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useLocalBack(onCancel, { blocked: busy });
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
   async function submit(e: FormEvent) {
@@ -413,7 +415,7 @@ export default function ProjectEditor({
             ? 'No project types are available for your role.'
             : 'No active workflow matches this project type.'}
           {onConfigure && (
-            <button type="button" onClick={() => leave(onConfigure)}>
+            <button type="button" onClick={onConfigure}>
               Configure workflows
             </button>
           )}
