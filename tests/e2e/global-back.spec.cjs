@@ -99,11 +99,7 @@ test('Back keeps workflow drafts in the library and guards page exits, including
   await expect(back).toBeDisabled();
 });
 
-test('permission changes clear navigation history, even if the current page stays accessible', async ({
-  page,
-}) => {
-  await button(page, 'Manage Users').click();
-  await button(page, 'Project Register').click();
+async function revokeUserManagement(page) {
   await page.route('**/api/bootstrap', async (route) => {
     const headers = { ...route.request().headers() };
     delete headers['if-none-match'];
@@ -115,6 +111,27 @@ test('permission changes clear navigation history, even if the current page stay
     });
   });
   await expect(button(page, 'Manage Users')).toHaveCount(0);
+}
+
+test('permission changes keep an accessible page but discard the entire previous trail', async ({
+  page,
+}) => {
+  await button(page, 'My Work').click();
+  await button(page, 'Manage Users').click();
+  await button(page, 'Project Register').click();
+  await revokeUserManagement(page);
+  await expect(heading(page)).toHaveText('Project Register');
+  await button(page, 'Back').click();
+  await expect(heading(page)).toHaveText('Overview');
+  await expect(button(page, 'Back')).toBeDisabled();
+});
+
+test('losing access to the open page returns to Overview without a Back destination', async ({
+  page,
+}) => {
+  await button(page, 'Project Register').click();
+  await button(page, 'Manage Users').click();
+  await revokeUserManagement(page);
   await expect(heading(page)).toHaveText('Overview');
   await expect(button(page, 'Back')).toBeDisabled();
 });

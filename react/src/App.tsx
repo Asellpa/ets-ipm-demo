@@ -296,7 +296,14 @@ export default function App() {
   }
   if (loading) return <div className="loading">Loading ETS IPM…</div>;
   if (!data) return <Login onLogin={refresh} />;
-  return <Workspace key={scope(data)} data={data} refresh={refresh} logout={logout} />;
+  return (
+    <Workspace
+      key={JSON.stringify([data.actorId, data.userId])}
+      data={data}
+      refresh={refresh}
+      logout={logout}
+    />
+  );
 }
 
 function Workspace({
@@ -309,6 +316,8 @@ function Workspace({
   logout: () => Promise<void>;
 }) {
   const [pages, setPages] = useState<Page[]>(['overview']);
+  const access = scope(data);
+  const [previousAccess, setPreviousAccess] = useState(access);
   const localBack = useRef<LocalBack | null>(null);
   const available = sections.map((section) => ({
     ...section,
@@ -322,6 +331,12 @@ function Workspace({
     available.some((section) => section.items.some((item) => item.id === id));
   const current = pages[pages.length - 1];
   const page = canOpen(current) ? current : 'overview';
+  // Keep a permitted page (e.g. personal checklists after staff access ends).
+  // Drop all prior destinations and remount its contents under the new permissions.
+  if (previousAccess !== access) {
+    setPreviousAccess(access);
+    setPages(page === 'overview' ? ['overview'] : ['overview', page]);
+  }
   const canGoBack = pages.length > 1;
   function focusPage() {
     window.requestAnimationFrame(() => {
@@ -415,7 +430,7 @@ function Workspace({
     }
   }
   return (
-    <div className="shell">
+    <div className="shell" key={access}>
       <AppNavigation sections={available} currentPage={page} onNavigate={navigate} />
       <main className="main" id="main-content" tabIndex={-1}>
         <header>
