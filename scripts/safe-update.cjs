@@ -182,10 +182,14 @@ async function safeUpdate(mode, pin, ports) {
   );
   const env = process.env;
   check(
-    !env.GIT_DIR &&
-      !env.GIT_WORK_TREE &&
-      !env.GIT_INDEX_FILE &&
-      !path.relative(process.cwd(), git('rev-parse', '--show-toplevel')),
+    !env.GIT_DIR && !env.GIT_WORK_TREE && !env.GIT_INDEX_FILE,
+    'Use a terminal without Git directory, worktree or index overrides.',
+  );
+  // Git and Node can resolve Windows drive aliases differently. Ask Git for
+  // the location within the checkout instead of comparing absolute paths.
+  check(
+    git('rev-parse', '--is-inside-work-tree') === 'true' &&
+      git('rev-parse', '--show-prefix') === '',
     'Run from the target Git checkout root.',
   );
   check(

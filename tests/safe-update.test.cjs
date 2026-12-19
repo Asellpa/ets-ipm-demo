@@ -190,6 +190,14 @@ test('rejects changes under custom storage, default storage or environment paths
 test('stdin invocation checks the branch and refuses to update from a local-only commit', async (t) => {
   const f = await fixture(t);
   const input = fs.readFileSync(script, 'ascii');
+  const nested = spawnSync(process.execPath, ['-', 'demo', f.pin], {
+    input,
+    encoding: 'utf8',
+    cwd: path.join(f.app, 'react'),
+  });
+  assert.equal(nested.status, 1);
+  assert.match(nested.stderr, /checkout root/);
+  assert.equal(f.head(), f.old);
   const result = spawnSync(process.execPath, ['-', 'test', f.pin], {
     input,
     encoding: 'utf8',
