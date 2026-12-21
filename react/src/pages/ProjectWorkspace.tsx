@@ -1,3 +1,4 @@
+import { ProjectSteps, StepLinks } from './ProjectSteps';
 import {compatibleWorkflows,type Template} from '../workflow-catalog';
 import {isTaskAssignee,canRecordTaskTime,canApproveTaskTime} from '../api';
 import ToneSelect from '../components/ToneSelect';
@@ -59,6 +60,7 @@ function ObjectDetails({
   onDirtyChange,
   onBusyChange,
   tools,
+  links,
 }: {
   node: WorkNode;
   instance: Instance;
@@ -68,6 +70,7 @@ function ObjectDetails({
   onDirtyChange: (dirty:boolean) => void;
   onBusyChange: (busy:boolean) => void;
   tools?: ReactNode;
+  links: ReactNode;
 }) {
   const [values, setValues] = useState(node.values || {});
   const previousValues = useRef(JSON.stringify(node.values || {}));
@@ -79,7 +82,6 @@ function ObjectDetails({
   const [comment, setComment] = useState('');
   const [saved,setSaved]=useState(false);
   const changed=Object.entries(values).some(([key,value])=>value!==node.values[key]);
-  useEffect(()=>{onDirtyChange(changed||!!comment.trim());return()=>onDirtyChange(false)},[changed,comment,onDirtyChange]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false)},[busy,onBusyChange]);
@@ -87,6 +89,13 @@ function ObjectDetails({
   const [assignee, setAssignee] = useState('Unassigned');
   const [estimate, setEstimate] = useState(0);
   const [existing, setExisting] = useState('');
+  const [taskDefaults, setTaskDefaults] = useState({ assignee, estimate });
+  const dirty = changed || !!comment.trim() || !!taskTitle || !!existing ||
+    estimate !== taskDefaults.estimate || assignee !== taskDefaults.assignee;
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   const review = !node.parent && /review|closure/i.test(node.name);
   const linked = data.tasks.filter((t) => review ? t.projectId===project.id&&Number(t.level||3)>=3 : node.tasks.includes(t.id));
   const unlinked = data.tasks.filter(
@@ -142,6 +151,7 @@ function ObjectDetails({
         }),
       });
       setTaskTitle('');
+      setTaskDefaults({ assignee, estimate });
       await onChange();
     } catch (e) {
       setError((e as Error).message);
@@ -173,15 +183,26 @@ function ObjectDetails({
     <section className="panel project-object" aria-label="Selected workflow object">
       <div className="toolbar">
         <div>
-          <small>{node.type === 'stage' ? 'Lifecycle phase' : node.type}</small>
-          <h2>{node.name}</h2>{node.view!=='hours'&&node.hours&&(node.hours.estimate>0||node.hours.actual>0)&&<p>{node.hours.estimate} estimated / {node.hours.actual} actual hours · Includes descendant tasks once</p>}
+          <small>{node.parent ? 'Child object' : 'Parent stage'}</small>
+          <h2 tabIndex={-1}>{node.name}</h2>{node.view!=='hours'&&node.hours&&(node.hours.estimate>0||node.hours.actual>0)&&<p>{node.hours.estimate} estimated / {node.hours.actual} actual hours · Includes descendant tasks once</p>}
         </div>
         <span className={'object-status status-' + node.status.toLowerCase().replaceAll(' ', '-')}>
           {node.status}
         </span>
       </div>
+      {links}
       {node.status==='Pending'&&<p className="permission-note">Waiting for earlier objects to be signed off. Planning is available only with assignment and object edit access.</p>}
       {node.status==='In progress'&&!node.canEdit&&<p className="permission-note">This object is read-only with your access profile. Assigned tasks may still allow status updates and time logging.</p>}
+      {node.blockers.length > 0 && node.status === 'In progress' && (
+        <div className="object-blockers">
+          <strong>Before completing this object</strong>
+          <ul>
+            {node.blockers.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {tools}
       {node.fields.length > 0 && (
         <form
@@ -258,11 +279,6 @@ function ObjectDetails({
         <p role="status">
           In-app readiness notification recorded at{' '}
           {new Date(node.notificationSentAt).toLocaleString()}.
-        </p>
-      )}
-      {node.requiresSignoff && !node.signedOffBy && (
-        <p className="permission-note">
-          Sign-off: assigned project manager or supervisor, after required work is complete.
         </p>
       )}
       {node.signedOffBy && (
@@ -350,20 +366,17 @@ function ObjectDetails({
         </div>
       )}
       </>}
-      {node.blockers.length > 0 && node.status === 'In progress' && (
-        <div className="object-blockers">
-          <strong>Before completing this object</strong>
-          <ul>
-            {node.blockers.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {node.status === 'Completed' && !node.signedOffBy && (
         <p>
           Completed by {node.completedBy}{' '}
           {node.completedAt ? 'on ' + new Date(node.completedAt).toLocaleString() : ''}.
+        </p>
+      )}
+      {node.status === 'In progress' && !node.canComplete && (
+        <p className="muted">
+          {node.requiresSignoff || approval
+            ? 'The assigned manager or supervisor needs Approve access to sign off after the work is complete.'
+            : 'The assigned manager or supervisor needs Complete access to finish this child.'}
         </p>
       )}
       {(node.canComplete || node.canReopen) && (
@@ -381,6 +394,9 @@ function ObjectDetails({
             onChange={(e) => setComment(e.target.value)}
           />
         </label>
+      )}
+      {node.canComplete && changed && (
+        <p className="muted">Save object fields before completing this step.</p>
       )}
       <div className="form-actions">
         {node.canReopen && (
@@ -411,11 +427,6 @@ function ObjectDetails({
           </button>
         )}
       </div>
-      {node.requiresSignoff && node.status !== 'Completed' && !node.canComplete && (
-        <p className="muted">
-          Completion requires the assigned project manager or supervisor, with Complete access for a normal child object or Approve access for a parent or approval.
-        </p>
-      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -460,9 +471,26 @@ export default function ProjectWorkspace({
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(initialNodeId||'');
+  const layout = useRef<HTMLDivElement>(null);
   const dirty=useRef(false);
   const reportDirty=useCallback((value:boolean)=>{dirty.current=value;onDirtyChange?.(value)},[onDirtyChange]);
-  function navigate(id:string){if(busy||id===selected)return;if((dirty.current||!!document.querySelector('.project-object [data-unsaved=true]'))&&!window.confirm('Discard unsaved object fields, time entries or comment?'))return;reportDirty(false);setSelected(id);const body=document.querySelector('.project-popup-body');if(body)body.scrollTop=0;}
+  function navigate(id: string) {
+    if (busy || id === selected) return false;
+    if ((dirty.current || layout.current?.querySelector('.project-object [data-unsaved=true]')) &&
+        !window.confirm('Discard unsaved changes to this object?')) return false;
+    reportDirty(false);
+    setSelected(id);
+    window.requestAnimationFrame(() => {
+      const heading = layout.current?.querySelector<HTMLElement>('.project-object h2');
+      heading?.focus({preventScroll: true});
+      const object = heading?.closest('.project-object');
+      const body = object?.closest('.project-popup-body');
+      if (body && object) {
+        body.scrollTop += object.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      }
+    });
+    return true;
+  }
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
   const [template, setTemplate] = useState('');
@@ -530,29 +558,8 @@ export default function ProjectWorkspace({
       setBusy(false);
     }
   }
-  const ordered: WorkNode[] = [];
-  function append(parent: string) {
-    for (const item of instance?.nodes.filter((n) => (n.parent || '') === parent) || []) {
-      ordered.push(item);
-      append(item.id);
-    }
-  }
-  append('');
   const node = instance?.nodes.find((n) => n.id === selected);
   const person = (id?: string) => data.users.find((u) => u.id === id)?.name || 'Unassigned';
-  function depth(node: WorkNode) {
-    let count = 0,
-      current = node;
-    const seen = new Set<string>();
-    while (current.parent && !seen.has(current.id)) {
-      seen.add(current.id);
-      const parent = instance?.nodes.find((n) => n.id === current.parent);
-      if (!parent) break;
-      count++;
-      current = parent;
-    }
-    return Math.min(count, 6);
-  }
   return (
     <>
       {!embedded&&<><div className="toolbar">
@@ -624,25 +631,9 @@ export default function ProjectWorkspace({
         </section>
       ) : (
         <>
-          <div className="project-workflow-layout">
+          <div className="project-workflow-layout" ref={layout}>
             <nav className="panel project-object-list" aria-label="Project workflow objects"><div className="workflow-nav-caption"><strong>{instance.name}</strong><small>{instance.isComplete?'Workflow complete':instance.completed+' / '+instance.total+' objects complete'}</small></div>
-              {ordered.map((item) => (
-                <button
-                  key={item.id}
-                  disabled={busy}
-                  className={selected === item.id ? 'selected' : ''}
-                  style={{ paddingLeft: 12 + depth(item) * 16 }}
-                  aria-label={item.name}
-                  aria-current={selected === item.id ? 'step' : undefined}
-                  onClick={() => navigate(item.id)}
-                >
-                  <span>{item.name}</span>
-                  <small>
-                    {item.status}
-                    {item.parallelWithPrevious ? ' · Parallel' : ''}
-                  </small>
-                </button>
-              ))}
+              <ProjectSteps nodes={instance.nodes} selected={node} busy={busy} navigate={navigate} />
               <details className="workflow-version"><summary>Workflow version</summary><p>{instance.version}</p><p>Object order, fields and access use this project’s saved configuration. Later template edits apply to new projects.</p></details>
             </nav>
             {node ? (
@@ -655,6 +646,7 @@ export default function ProjectWorkspace({
                 onChange={refresh}
                 onDirtyChange={reportDirty}
                 onBusyChange={setBusy}
+                links={<StepLinks nodes={instance.nodes} selected={node} busy={busy} navigate={navigate} />}
                 tools={renderTools?.(node,refresh)}
               />
             ) : (

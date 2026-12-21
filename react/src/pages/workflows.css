@@ -144,3 +144,100 @@
 @media (max-height: 540px) {
   .workflow-top.has-actions { position: static; }
 }
+
+/* The same branch lines connect stages and children before and after creation. */
+.project-preview > .preview-steps {
+  max-height: min(38vh, 340px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 8px;
+}
+.project-preview .preview-steps summary { cursor: pointer; }
+.project-preview .preview-steps details { margin: 0; padding: 0; }
+.project-preview .preview-steps .preview-steps,
+.object-tree .object-tree {
+  border-inline-start: 1px solid var(--line);
+  margin: 4px 0 8px 8px;
+  padding-inline-start: 12px;
+  list-style: none;
+}
+.preview-steps .preview-steps > li, .object-tree .object-tree > li { position: relative; }
+.preview-steps .preview-steps > li::before, .object-tree .object-tree > li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -12px;
+  top: 11px;
+  width: 10px;
+  border-top: 1px solid var(--line);
+}
+.object-tree .object-tree > li::before { top: 22px; }
+.object-tree ul ul ul ul,
+.project-preview ol ol ol ol ol { margin-inline-start: 0; padding-inline-start: 0; border: 0; }
+.object-tree ul ul ul ul > li::before, .project-preview ol ol ol ol ol > li::before { display: none; }
+@media (min-width: 851px) {
+  .project-popup .project-workflow-layout { grid-template-columns: clamp(224px, 23vw, 266px) minmax(0, 1fr); }
+  @supports (height: 1cqh) {
+    .project-popup .project-popup-body { container-type: size; }
+    .project-popup .project-object-list, .project-popup.expanded .project-object-list {
+      max-height: max(145px, 100cqh);
+    }
+  }
+}
+.project-object-list { scrollbar-width: thin; overflow-wrap: anywhere; min-width: 0; }
+.object-tree { margin: 0; padding: 0; list-style: none; }
+.object-tree-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+  background: var(--page);
+  border-radius: 8px;
+}
+.project-object-list .object-tree-row button {
+  margin: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 8px 9px;
+  min-width: 0;
+  gap: 2px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.project-object-list .object-tree-row .step-open { flex: 1; }
+.project-object-list .object-tree-row .step-toggle {
+  width: 36px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+}
+.step-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.project-object-list .object-tree-row button:hover { background: var(--c-0da5a814); }
+.project-object-list .object-tree-row .step-open.selected {
+  background: var(--c-e8f6f4);
+  border-color: var(--c-91d5cf);
+  color: var(--c-076f70);
+}
+.object-tree-row small { color: var(--muted-text); }
+.object-tree-row i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  margin-inline-end: 5px;
+}
+.object-tree-row i[data-state="In progress"] { background: var(--c-009b9e); border-color: transparent; }
+.object-tree-row i[data-state="Completed"] { border-color: var(--c-076f70); background: var(--c-076f70); }
+.child-progress { display: block; }
+.step-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.project-object .step-links button {
+  margin: 0;
+  padding: 6px 11px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  color: var(--c-076f70);
+  background: var(--c-0da5a814);
+  border-color: var(--line);
+}
+.project-object .step-links button:hover { border-color: currentColor; }

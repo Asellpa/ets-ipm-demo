@@ -253,10 +253,21 @@ function preview(w, user, ps) {
   const nodes = nodesFor(w);
   const visible = nodes.filter(n => access({nodes}, n, {}, user, ps) !== 'hidden'
     && (ps.viewCommercialFields || !financialNode(nodes, n)));
+  // Build the hierarchy after filtering, even when a child precedes its parent
+  // in the saved template. Only visible names and parallel flags go on the wire.
+  const byId = new Map(visible.map(n => [n.id, {
+    name: n.name, parallel: !!n.parallelWithPrevious,
+  }]));
+  const steps = [];
+  for (const n of visible) {
+    const step = byId.get(n.id);
+    if (!n.parent) steps.push(step);
+    else if (byId.has(n.parent)) (byId.get(n.parent).children ||= []).push(step);
+  }
   const departments = visible.flatMap(n => n.departments || []);
   const tasks = departments.flatMap(d => d.tasks || []);
   return {
-    steps: visible.filter(n => !n.parent).map(n => ({name: n.name, parallel: !!n.parallelWithPrevious})),
+    steps,
     departments: departments.length,
     tasks: tasks.length + visible.reduce((count, n) => count + n.taskTemplates.length, 0),
     hours: tasks.reduce((total, task) => total + task.hours, 0),

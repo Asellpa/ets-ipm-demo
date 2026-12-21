@@ -1,7 +1,45 @@
 import { useLocalBack } from '../components/page-back';
 import { useEffect, useState, type FormEvent } from 'react';
-import { compatibleWorkflows, eligibleTypes, type Template } from '../workflow-catalog';
+import {
+  compatibleWorkflows,
+  eligibleTypes,
+  type PreviewStep,
+  type Template,
+} from '../workflow-catalog';
 import { request, type Project } from '../api';
+
+function PreviewSteps({ steps, nested = false }: { steps: PreviewStep[]; nested?: boolean }) {
+  return (
+    <ol className="preview-steps" aria-label={nested ? undefined : 'Project stages'}>
+      {steps.map((step, index) => {
+        const label = (
+          <>
+            {step.name}
+            {index > 0 && step.parallel && <small>Parallel</small>}
+          </>
+        );
+        const children = step.children;
+        return (
+          <li key={index}>
+            {children?.length ? (
+              <details open>
+                <summary>
+                  {label}
+                  <small>
+                    {children.length} {children.length === 1 ? 'child' : 'children'}
+                  </small>
+                </summary>
+                <PreviewSteps steps={children} nested />
+              </details>
+            ) : (
+              label
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 type Field = { key: string; label: string; kind?: 'date' | 'textarea' };
 const fields: Field[] = [
@@ -256,7 +294,9 @@ export default function ProjectEditor({
             </select>
           </label>
           <p className="workflow-note">
-            Choose a manager or supervisor for sign-off. You can assign both.
+            {loaded && !validLead
+              ? 'Select a manager or supervisor to enable Save project.'
+              : 'A named manager or supervisor signs off each parent stage.'}
           </p>
           <label>
             Project manager
@@ -305,14 +345,11 @@ export default function ProjectEditor({
             {selected.description && <p className="workflow-note">{selected.description}</p>}
             {preview && (
               <>
-                <ol aria-label="Project stages">
-                  {preview.steps.map((step, i) => (
-                    <li key={i}>
-                      <span>{step.name}</span>
-                      {i > 0 && step.parallel && <small>Parallel</small>}
-                    </li>
-                  ))}
-                </ol>
+                {preview.steps.length ? (
+                  <PreviewSteps key={selected.id} steps={preview.steps} />
+                ) : (
+                  <p className="workflow-note">No stages are visible to you in this preview.</p>
+                )}
                 {preview.tasks || preview.departments ? (
                   <p className="project-workload">
                     {preview.departments} {preview.departments === 1 ? 'department' : 'departments'}{' '}
@@ -323,7 +360,9 @@ export default function ProjectEditor({
                 ) : null}
               </>
             )}
-            <p className="workflow-note">Save to open the project and fill in its fields.</p>
+            <p className="workflow-note">
+              Choose Save project to open the workflow and fill in its fields.
+            </p>
           </aside>
         )}
       </div>
