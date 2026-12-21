@@ -65,7 +65,7 @@ In App Service > SSH, run this block during a quiet window. It stops on errors.
   cd '$release'
   node snapshot.cjs '$name'
 )
-Only after "Verified wwwroot and startup snapshot", run this separately in SSH:
+Only after snapshot verification (including any configured legacy data), run this separately in SSH:
 node $release/launch.cjs init
 
 After verification and recording the previous startup command, the new command is:

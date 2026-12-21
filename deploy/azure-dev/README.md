@@ -23,7 +23,7 @@ A passing check verifies Linux, Running, F1, Node 24 LTS, HTTPS Only and the arc
 
 Confirm this is the personal DEV app. Check the current app's **Settings → Configuration → General settings** (or **Stack settings**). Record the exact Startup Command privately, including whether it is empty. Confirm the existing code runs from <code>/home/site/wwwroot</code>, persistent <code>/home</code> storage is enabled, and no other deployment runs automatically. Review Networking and restrict access to approved testers first. Keep HTTPS Only enabled. Do not use any DEMO credentials.
 
-Pause changes to the legacy Azure site. If there is real data, external storage, a database connection, other consumers, an unknown startup script, or no approved backup, stop for a separate review. Azure can pause free sites and the F1 plan has resource quotas.
+Pause changes to the legacy Azure site. If there is real data, storage outside /home, a database connection, other consumers, an unknown startup script, or no approved backup, stop for a separate review. Azure can pause free sites and the F1 plan has resource quotas.
 
 ## 3. Stage outside the existing application
 
@@ -40,6 +40,12 @@ This sends the current startup configuration (command and stack) and checked arc
 1. In the app's **Development Tools → SSH → Go**, run only the parenthesised block printed by the upload. It verifies the archive again, creates a separate release folder and verifies a private snapshot of the old <code>wwwroot</code> and startup configuration against the source. The snapshot stays under <code>/home/ets-backup-…</code>. It is an on-host rollback copy. It excludes Azure platform settings, external databases and external storage. No application settings or secrets need changing.
 2. Only after the snapshot is verified, run the separate <code>node …/launch.cjs init</code> command printed by the upload. Enter a unique password from your password manager twice (20 or more characters). Do this only in the interactive SSH prompt. Keep the password private. The app stores a salted hash. Initialisation refuses to overwrite existing records.
 3. Wait for **Azure DEV storage verified**. Keep the printed paths, previous command and backup receipt. If anything fails, leave the old startup command in place.
+
+### Legacy JSON in ETS_DATA_DIR
+
+Leave the original Azure setting in place. When set, it must point to a dedicated folder under <code>/home</code> with a regular <code>db.json</code> file and no links. The snapshot adds a separate <code>legacy-data.tar.gz</code> and checks its contents against this directory. Keep the old site quiet until the switch. The initialiser checks the receipt, all three backup hashes and the legacy records before creating DEV data. Changes since the backup stop setup. Preserve any partial copies and review before retrying. Neither an override that hides the legacy path nor deleting the setting is necessary.
+
+The API receives its own dedicated DEV path. Switching back to the original startup command retains the original data path. Store an independent backup before relying on this trial for anything beyond synthetic testing.
 
 ## 5. Activate and test
 

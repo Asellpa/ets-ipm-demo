@@ -22,7 +22,6 @@ function settings(env, home = '/home') {
   assert(
     !env.DATABASE_URL &&
       !env.DATABASE_URL_FILE &&
-      !env.ETS_DATA_DIR &&
       !env.ETS_FILE_DIR &&
       !env.IDENTITY_PROXY_SECRET &&
       !env.IDENTITY_PROXY_SECRET_FILE &&
@@ -31,7 +30,24 @@ function settings(env, home = '/home') {
     'Conflicting storage or authentication settings.',
   );
   const data = path.join(home, 'ets-ipm-dev-data');
-  return { name, origin: 'https://' + hostname, data, files: path.join(data, 'files') };
+  const config = { name, origin: 'https://' + hostname, data, files: path.join(data, 'files') };
+  // A previous app may own another JSON directory. It is a backup source only.
+  // Never pass the parent environment, including that setting, to the API.
+  if (env.ETS_DATA_DIR) {
+    const legacy = path.resolve(env.ETS_DATA_DIR);
+    const relative = path.relative(home, legacy).toLowerCase();
+    assert(
+      path.isAbsolute(env.ETS_DATA_DIR) &&
+        relative &&
+        !relative.startsWith('..') &&
+        !path.isAbsolute(relative) &&
+        !['site', 'site/wwwroot'].includes(relative) &&
+        !/^ets-(ipm-dev-data(?:\/|$)|(?:backup|dev)-[0-9a-f]{20})/.test(relative),
+      'Expected a dedicated legacy data folder under /home, separate from DEV.',
+    );
+    config.legacy = legacy;
+  }
+  return config;
 }
 
 function directory(dir) {
@@ -41,7 +57,8 @@ function directory(dir) {
   );
 }
 
-function initialise(config, password) {
+function initialise(config, password, release = __dirname) {
+  if (config.legacy) require('./snapshot.cjs').verifyLegacy(config, release);
   const { data, files, name } = config;
   assert(
     typeof password === 'string' && password.trim().length >= 20 && Buffer.byteLength(password) <= 256,
@@ -142,6 +159,7 @@ async function main() {
   assert(html.includes('ETS IPM · Azure DEV'), 'Azure DEV frontend missing.');
   if (command === 'init') {
     assert(!fs.existsSync(config.data), 'DEV storage already exists. No changes made.');
+    if (config.legacy) require('./snapshot.cjs').verifyLegacy(config, __dirname);
     const hidden = require('./hidden-password.cjs');
     const password = await hidden('New Azure DEV password (20+ characters): ', { mask: true });
     const second = await hidden('Confirm Azure DEV password: ', { mask: true });
@@ -162,6 +180,8 @@ async function main() {
   });
 }
 
+module.exports = { settings, initialise, check, childSettings };
+
 if (require.main === module)
   main().catch((e) => {
     console.error(
@@ -172,4 +192,3 @@ if (require.main === module)
     );
     process.exitCode = 1;
   });
-module.exports = { settings, initialise, check, childSettings };
