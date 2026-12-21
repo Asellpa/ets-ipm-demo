@@ -24,3 +24,7 @@ data/db.json.clear-*
 /react/dist-test/
 /react/dist/
 /react/tsconfig.tsbuildinfo
+
+# Isolated Azure development release bundles
+/azure-artifacts/
+/.azure-build-*/

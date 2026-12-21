@@ -16,6 +16,14 @@ const {workToday}=require('./work-date');
 
 const PORT = process.env.PORT || 5174;
 const ROOT = __dirname;
+const azureDev = process.env.NODE_ENV === 'azure-dev';
+// The packaged DEV server is only started by launch.cjs, with a dedicated data directory.
+if (azureDev !== fs.existsSync(path.join(ROOT, 'azure-dev-release.json')) ||
+    (azureDev && (!process.send || !process.env.ETS_DATA_DIR || !process.env.ETS_FILE_DIR ||
+      process.env.DATABASE_URL || process.env.DATABASE_URL_FILE || process.env.AUTH_MODE !== 'local' ||
+      process.env.SESSION_COOKIE_SECURE !== 'true' || !process.env.APP_ORIGINS))) {
+  throw Error('Azure DEV requires its isolated launcher.');
+}
 const DATA = process.env.ETS_DATA_DIR ? path.resolve(process.env.ETS_DATA_DIR) : path.join(ROOT, 'data');
 const DB = path.join(DATA, 'db.json');
 const SEED = path.join(DATA, 'seed.json');
@@ -27,7 +35,7 @@ const Files=require('./production/files.cjs');
 const sessions = Pg.securityMap('sessions');
 // Browsers share cookies across ports on the same host. Keep TEST separate.
 const testInstance = process.env.ETS_TEST_INSTANCE === '1';
-const sessionCookie = testInstance ? 'ets_test_session' : 'ets_session';
+const sessionCookie = azureDev ? '__Host-ets_azure_dev' : testInstance ? 'ets_test_session' : 'ets_session';
 const roadmap = testInstance && !store && process.env.AUTH_MODE === 'local' &&
   process.env.NODE_ENV !== 'production' && path.basename(DATA) === '.ipm-test'
   ? require('./scripts/test-roadmap.cjs') : null;
@@ -40,7 +48,7 @@ const SecurityEvents=require('./security-events');
 const securityEvents=SecurityEvents.create({dataDir:DATA,version:SERVER_VERSION,store,authMode:process.env.AUTH_MODE});
 
 if (!fs.existsSync(DATA)) fs.mkdirSync(DATA, { recursive: true });
-if (!store && process.env.NODE_ENV!=='production' && !fs.existsSync(DB) && fs.existsSync(SEED)) fs.copyFileSync(SEED, DB);
+if (!azureDev && !store && process.env.NODE_ENV!=='production' && !fs.existsSync(DB) && fs.existsSync(SEED)) fs.copyFileSync(SEED, DB);
 
 const {PERMS,DEFAULT_PROFILES,fullPermissions}=require('./auth-profiles');
 
@@ -128,7 +136,11 @@ function applyAccountStatus(target, patch){
 function sessionOf(req){const t=cookies(req)[sessionCookie],key=t&&tokenKey(t),s=key&&sessions.get(key);if(s&&(Date.now()-s.createdAt>28800000||Date.now()-(s.lastActive||s.createdAt)>1800000)){sessions.delete(key);return null;}if(s){s.lastActive=Date.now();sessions.set(key,s);}return s;}
 function currentUser(req,db){if(process.env.AUTH_MODE==='proxy')return Production.identity(req,db);const s=sessionOf(req);return s&&db.users.find(u=>u.id===s.userId&&u.active);}
 function profileOf(db,u){ return db.profiles.find(p=>p.id===u?.profileId); }
-function perms(db,u){ return profileOf(db,u)?.permissions || {}; }
+function perms(db,u){
+  const permissions = profileOf(db,u)?.permissions || {};
+  if (azureDev) return {...permissions, manageTeam:false, manageUsers:false, importData:false};
+  return permissions;
+}
 function send(res,code,obj,type='application/json',extra={}){const response={code,out:type==='application/json'?JSON.stringify(obj):obj,headers:{'Content-Type':type,'Cache-Control':'no-store',...extra}};if(res._bufferResponse){res._pendingResponse=response;return;}res.writeHead(response.code,response.headers);res.end(response.out);}
 function requireAuth(req,res){ const db=read(), user=currentUser(req,db); if(!user){ send(res,401,{error:'Authentication required'}); return null; } return {db,user,profile:profileOf(db,user),permissions:perms(db,user)}; }
 function audit(db,user,text,meta={}){ const ap=project(db,meta.projectId);db.audit.unshift({...((ap||meta.projectType)?{projectType:ap?.type||meta.projectType,projectStage:ap?.stage||meta.projectStage}:{}),id:id('a'),ts:now(),user:user?.name||'System',role:profileOf(db,user)?.name||'',text,...meta});  }
@@ -184,7 +196,8 @@ function workflowNotify(db,p,user,before){const instance=db.projectWorkflows[p.i
 let mutationQueue=Promise.resolve();
 async function handle(req,res){ let release;try{
   const u = new URL(req.url,'http://localhost');
-  if(!RequestSecurity.originAllowed(req)){if(req.securityEvent)req.securityEvent.reason='origin_rejected';return send(res,403,{error:'Request origin is not allowed'});}
+  if(!RequestSecurity.originAllowed(req) || (azureDev && u.pathname.startsWith('/api/') &&
+     !['GET','HEAD','OPTIONS'].includes(req.method) && req.headers.origin !== process.env.APP_ORIGINS)){if(req.securityEvent)req.securityEvent.reason='origin_rejected';return send(res,403,{error:'Request origin is not allowed'});}
   if(u.pathname.startsWith('/api/')&&!['GET','HEAD'].includes(req.method)){const previous=mutationQueue;mutationQueue=new Promise(resolve=>{release=resolve});await previous;}
 
   if(process.env.AUTH_MODE==='proxy'&&['/api/login','/api/logout'].includes(u.pathname)){if(req.securityEvent)req.securityEvent.reason='identity_managed_externally';return send(res,405,{error:'Use your company identity session to sign in or sign out'});}
@@ -659,6 +672,7 @@ async function handle(req,res){ let release;try{
     return send(res,200,lines.join('\n'),'text/csv');
   }
   if(req.method==='POST'&&u.pathname==='/api/demo/clear-records'){
+    if(azureDev)return send(res,403,{error:'Demo maintenance is disabled in Azure DEV'});
     if(process.env.NODE_ENV==='production'||store)return send(res,410,{error:'Demo maintenance is disabled for database deployments'});
     if(!isSystemAdmin(user))return send(res,403,{error:'System Administrator access required'});
     fs.copyFileSync(DB,DB+'.backup-'+Date.now());
@@ -671,7 +685,7 @@ async function handle(req,res){ let release;try{
   }
 
   if(u.pathname.startsWith('/api/'))return send(res,404,{error:'API route not found. Contact your application administrator if this persists.'});
-  const publicRoot=path.join(ROOT,process.env.NODE_ENV==='production'?'react/dist':'public');
+  const publicRoot=path.join(ROOT,azureDev||process.env.NODE_ENV==='production'?'react/dist':'public');
   const requested=path.resolve(publicRoot,'.'+decodeURIComponent(u.pathname));
   if(!requested.startsWith(publicRoot+path.sep)&&requested!==publicRoot)return send(res,403,'Forbidden','text/plain');
   const file=fs.existsSync(requested)&&fs.statSync(requested).isFile()?requested:path.join(publicRoot,'index.html');
@@ -684,10 +698,13 @@ const server=http.createServer(async(req,res)=>{
  req.requestId=crypto.randomUUID();const started=Date.now();
  res.setHeader('X-Request-ID',req.requestId);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
- if(process.env.NODE_ENV==='production'){res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");}
+ if(azureDev||process.env.NODE_ENV==='production'){res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");}
  res.on('finish',()=>{if(process.env.NODE_ENV==='production')console.log(JSON.stringify({event:'http',requestId:req.requestId,method:req.method,status:res.statusCode,durationMs:Date.now()-started}));});
- const pathname=new URL(req.url,'http://localhost').pathname;
+ let pathname;
+ try { pathname=new URL(req.url,'http://localhost').pathname; }
+ catch { return send(res,400,{error:'Invalid request URL'}); }
  securityEvents.initialise(req,SecurityEvents.describe(req.method,pathname));
+ if(azureDev && pathname==='/health/live')return send(res,200,{status:'ok',environment:'azure-dev',revision:SERVER_VERSION});
  if(pathname==='/health/live')return send(res,200,{status:'ok'});
  if(pathname==='/health/ready'){try{if(!ready||!securityEvents.status())throw Error();if(store)await store.check();if(process.env.ETS_FILE_DIR)fs.accessSync(process.env.ETS_FILE_DIR,fs.constants.R_OK|fs.constants.W_OK);return send(res,200,{status:'ready'});}catch{return send(res,503,{status:'unavailable'});}}
  if(pathname==='/api/auth/config')return send(res,200,{mode:process.env.AUTH_MODE==='proxy'?'proxy':'local',signIn:'/oauth2/start?rd=%2F',signOut:'/oauth2/sign_out?rd=%2F'});

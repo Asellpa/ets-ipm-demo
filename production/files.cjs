@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),net=require('node:net');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 async function scan(bytes){
+ if(process.env.NODE_ENV==='azure-dev')throw Object.assign(Error('Uploads are disabled in Azure DEV. Use synthetic text only.'),{statusCode:403});
  if(!process.env.CLAMD_HOST){if(process.env.NODE_ENV==='production')throw Object.assign(Error('File scanner unavailable'),{statusCode:503});return;}
  await new Promise((resolve,reject)=>{
   const socket=net.createConnection({host:process.env.CLAMD_HOST,port:Number(process.env.CLAMD_PORT||3310)});let response='',finished=false;

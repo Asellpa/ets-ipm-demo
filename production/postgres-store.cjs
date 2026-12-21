@@ -1,11 +1,10 @@
 const {AsyncLocalStorage}=require('node:async_hooks');
-const {Pool}=require('pg');
 const context=new AsyncLocalStorage();
 const core=['profiles','users','projects','tasks'];
 // Private history is outside the domain snapshot and ordinary user exports.
 const SECURITY_KIND='__security_event';
 const LOCK=7351309;
-function pool(){return new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:30000,application_name:'ets-ipm'});}
+function pool(){const {Pool}=require('pg');return new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:30000,application_name:'ets-ipm'});}
 async function load(client){
  const meta=await client.query('SELECT data FROM ipm_meta WHERE id=true');
  if(!meta.rows.length)throw Error('Database is empty. Run the reviewed JSON import before starting.');

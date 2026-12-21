@@ -152,7 +152,9 @@ function Login({ onLogin }: { onLogin: () => Promise<void> }) {
           ETS <span>IPM</span>
         </div>
         <h1>Welcome back</h1>
-        <p>Sign in to your project workspace.</p>
+        <p>{import.meta.env.MODE === 'azure-dev'
+          ? 'Azure DEV · Use synthetic data only. File uploads are disabled.'
+          : 'Sign in to your project workspace.'}</p>
         <label>
           Username
           <input required value={user} onChange={(e) => setUser(e.target.value)} />
@@ -377,7 +379,7 @@ function Workspace({
       case 'overview':
         return <Overview data={data} />;
       case 'roadmap':
-        return data.testRoadmap === true ? <Roadmap /> : null;
+        return import.meta.env.MODE !== 'azure-dev' && data.testRoadmap === true ? <Roadmap /> : null;
       case 'clients':
         return <Clients data={data} onRefresh={refresh} />;
       case 'checklists':
@@ -457,7 +459,9 @@ function Workspace({
               <span>Back</span>
             </button>
             <div>
-              <small>Integrated Project Management</small>
+              <small>{import.meta.env.MODE === 'azure-dev'
+                ? 'Azure DEV · Synthetic data only'
+                : 'Integrated Project Management'}</small>
               <h1 id="page-heading" tabIndex={-1}>
                 {labels[page]}
               </h1>
