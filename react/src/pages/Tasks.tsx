@@ -50,6 +50,7 @@ export default function Tasks({
   const [parentWbs, setParentWbs] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [departmentDialog, setDepartmentDialog] = useState(false);
   const [removing, setRemoving] = useState<Task | null>(null);
   const [workPackage, setWorkPackage] = useState(false);
@@ -98,7 +99,9 @@ export default function Tasks({
       active = false;
     };
   }, [editorProjectId, editingId, editingNodeId, editorOpen]);
+  // A save already under way must not prompt as if the edits were abandoned.
   const unsaved =
+    !saving &&
     editorOpen &&
     (title !== (editing?.title || '') ||
       assignee !== (editing?.assignee || 'Unassigned') ||
@@ -134,6 +137,7 @@ export default function Tasks({
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setSaving(true);
     setError('');
     try {
       await request(
@@ -179,6 +183,7 @@ export default function Tasks({
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      setSaving(false);
     }
   }
   async function remove(t: Task) {

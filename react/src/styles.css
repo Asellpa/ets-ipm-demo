@@ -3967,8 +3967,14 @@ select.tone-select:disabled {
     width: 114px;
     min-width: 114px;
   }
+  .project-register-scroll .register-wbs {
+    min-width: 48px;
+    overflow-wrap: anywhere;
+  }
   .project-register-scroll .project-title-link {
-    min-width: 106px;
+    min-width: 96px;
+    hyphens: auto;
+    overflow-wrap: anywhere;
     padding: 0 !important;
     text-align: left;
   }

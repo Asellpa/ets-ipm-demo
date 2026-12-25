@@ -34,6 +34,13 @@ test('part-hour estimates save, and unsaved task edits ask before leaving',async
  await expect(page.locator('tr',{hasText:s.task.title+' renamed'})).toContainText('3.25');
  page.once('dialog',d=>{messages.push(d.message());void d.accept();});await nav(page,'Overview');await expect(page.getByRole('heading',{name:'Overview',level:1})).toBeVisible();expect(messages).toHaveLength(1);
 });
+test('leaving while a task save is under way does not ask about unsaved edits',async({page})=>{
+ await login(page);const s=await setup(page);await openEditor(page,s);
+ await page.getByLabel('Title').fill(s.task.title+' saved');const messages=[];page.on('dialog',d=>{messages.push(d.message());void d.dismiss();});
+ await page.route('**/api/tasks/**',async route=>{await new Promise(r=>setTimeout(r,1000));await route.continue();});
+ const saved=page.waitForResponse(r=>r.request().method()==='PATCH');await page.getByRole('button',{name:'Save task'}).click();await nav(page,'Overview');
+ await expect(page.getByRole('heading',{name:'Overview',level:1})).toBeVisible();expect((await saved).status()).toBe(200);expect(messages).toEqual([]);
+});
 test('Actual MH points to the time log when recorded time is required',async({page})=>{
  await login(page);const s=await setup(page);let policy=await (await page.request.get('/api/task-completion-policy')).json();
  await send(page,'put','/task-completion-policy',{required:true,expectedVersion:policy.version});
@@ -62,8 +69,16 @@ test('one unreadable record leaves navigation available',async({page})=>{
  await expect(page.getByRole('heading',{name:'This page could not be displayed'})).toBeVisible({timeout:15000});
  await nav(page,'Help & guides');await expect(page.getByRole('heading',{name:'This page could not be displayed'})).toHaveCount(0);await expect(page.locator('#page-heading')).toHaveText('Help & guides');
 });
+test('a slow duplicate load does not undo project type edits',async({page})=>{
+ await login(page);await nav(page,'Project Settings');let calls=0;
+ await page.route('**/api/project-types',async route=>{if(++calls===2)await new Promise(r=>setTimeout(r,1500));await route.continue();});
+ await page.getByRole('button',{name:'Project types',exact:true}).click();
+ const name=page.getByLabel('Type name 1',{exact:true});await name.fill('Edited name');
+ await page.waitForTimeout(2500);await expect(name).toHaveValue('Edited name');
+});
 test('the default register fits a laptop screen without scrolling sideways',async({page})=>{
- await login(page);await setup(page);await page.setViewportSize({width:1366,height:768});
+ await login(page);const s=await setup(page);await page.setViewportSize({width:1366,height:768});
+ await send(page,'post','/import',{rows:[{WBS:'LONG-CODE-'+s.key.toUpperCase(),Level:1,Project:'Recertification documentation '+s.key,Status:'Ongoing'}]});
  const {config}=await (await page.request.get('/api/register-config')).json();
  const columns=require('../../register-fields.js').defaults.columns;
  await send(page,'put','/register-config',{...config,columns,editable:config.editable.filter(k=>columns.includes(k))});
