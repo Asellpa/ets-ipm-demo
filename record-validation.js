@@ -17,6 +17,13 @@ const taskStatuses = new Set([
   'Completed',
   'Not Required',
 ]);
+const excludedTaskStatuses = [
+  'Not Required',
+  'Lost/Cancelled',
+  'No-Go (Client)',
+  'No-Go (DOA)',
+  'Lost (DOA)',
+];
 const projectStatuses = new Set([
   ...taskStatuses,
   'RFQ',
@@ -49,4 +56,28 @@ function statusError(value, type = 'task') {
     ? ''
     : 'Choose a valid ' + type + ' status';
 }
-module.exports = { nextProjectWbs, statusError };
+const priorities = new Set(['High', 'Normal', 'Low', 'TBD']);
+/**
+ * Refuse structured values in text fields: the interface renders them directly, so one bad record could break every view.
+ */
+function textError(record, keys) {
+  const bad = keys.find(
+    (k) => record[k] != null && !['string', 'number', 'boolean'].includes(typeof record[k]),
+  );
+  return bad ? 'Enter plain text for ' + bad : '';
+}
+/**
+ * Validate only values that change, so older records with retired values can still be edited.
+ */
+function projectError(patch, current = {}) {
+  if (Object.hasOwn(patch, 'title') && patch.title !== current.title) {
+    if (typeof patch.title !== 'string' || !patch.title.trim()) return 'Project name is required';
+    if (patch.title.length > 200) return 'Project name must be at most 200 characters';
+  }
+  if (patch.priority && patch.priority !== current.priority && !priorities.has(patch.priority))
+    return 'Choose a valid project priority';
+  if (patch.stage && patch.stage !== current.stage && !projectStatuses.has(patch.stage))
+    return 'Choose a valid project stage';
+  return '';
+}
+module.exports = { excludedTaskStatuses, nextProjectWbs, projectError, statusError, textError };

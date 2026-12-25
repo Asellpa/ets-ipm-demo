@@ -5,6 +5,7 @@ import type { Page } from './app/navigation.types';
 import AccountMenu from './components/AccountMenu';
 import AppNavigation from './components/AppNavigation';
 import { EmptyState } from './components/EmptyState';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import CapacityWarnings from './components/CapacityWarnings';
 import { useAppearance } from './hooks/useAppearance';
 import About from './pages/About';
@@ -35,6 +36,7 @@ export default function App() {
   const [page, setPage] = useState<Page>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
   const refresh = useCallback(async () => {
     const next = await request<Session>('/bootstrap');
     setData((previous) =>
@@ -50,7 +52,8 @@ export default function App() {
   const signedIn = Boolean(data);
   useEffect(() => {
     if (!signedIn) return;
-    let active = true;
+    let active = true,
+      failures = 0;
     // Preserve a focused project draft during polling, but apply role changes and session revocation.
     const timer = window.setInterval(() => {
       if (document.hidden) return;
@@ -60,6 +63,8 @@ export default function App() {
         document.activeElement?.matches('input,textarea,select');
       request<Session>('/bootstrap')
         .then((next) => {
+          failures = 0;
+          if (active) setStale(false);
           if (active)
             setData((previous) =>
               editing &&
@@ -75,11 +80,12 @@ export default function App() {
           if (active && err instanceof ApiError && err.status === 401) {
             setData(null);
             setPage('overview');
-          }
+          } else if (active && ++failures >= 2) setStale(true);
         });
     }, 3000);
     return () => {
       active = false;
+      setStale(false);
       window.clearInterval(timer);
     };
   }, [signedIn]);
@@ -135,51 +141,33 @@ export default function App() {
             <AccountMenu data={data} onRefresh={refresh} onSignOut={logout} />
           </div>
         </header>
+        {stale && (
+          <p role="alert" className="error">
+            Connection lost. The information on this page may be out of date, and changes may not
+            save. Reconnecting…
+          </p>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
         <section className="content">
-          {['tasks', 'audit', 'reports'].includes(safePage) && (
-            <div className="permission-note" aria-label="Under construction">
-              <strong>Under construction</strong>
-              <p>
-                This area is being redesigned. Existing tools remain available for demo testing.
-              </p>
-            </div>
-          )}
-          {safePage === 'overview' ? (
-            <Overview data={data} />
-          ) : safePage === 'clients' ? (
-            <Clients data={data} onRefresh={refresh} />
-          ) : safePage === 'checklists' ? (
-            <>
-              <CapacityWarnings embedded />
-              <Checklists
-                key={
-                  data.userId +
-                  ':' +
-                  data.profile +
-                  ':' +
-                  Boolean(data.permissions.manageChecklists) +
-                  ':' +
-                  Boolean(data.permissions.reviewChecklists)
-                }
-              />
-            </>
-          ) : safePage === 'projects' ? (
-            <Projects
-              data={data}
-              onRefresh={refresh}
-              onConfigure={data.permissions.manageSettings ? () => setPage('settings') : undefined}
-            />
-          ) : safePage === 'mywork' ? (
-            <div className="my-work-layout">
-              <div className="my-work-tasks">
-                <Tasks key="mywork" data={data} onRefresh={refresh} onlyMine />
+          <ErrorBoundary key={safePage}>
+            {['tasks', 'audit', 'reports'].includes(safePage) && (
+              <div className="permission-note" aria-label="Under construction">
+                <strong>Under construction</strong>
+                <p>
+                  This area is being redesigned. Existing tools remain available for demo testing.
+                </p>
               </div>
-              <aside className="my-work-checklists" aria-label="My daily checklists">
+            )}
+            {safePage === 'overview' ? (
+              <Overview data={data} />
+            ) : safePage === 'clients' ? (
+              <Clients data={data} onRefresh={refresh} />
+            ) : safePage === 'checklists' ? (
+              <>
                 <CapacityWarnings embedded />
                 <Checklists
                   key={
@@ -191,46 +179,74 @@ export default function App() {
                     ':' +
                     Boolean(data.permissions.reviewChecklists)
                   }
-                  embedded
-                  onOpen={() => {
-                    if (
-                      document.querySelector('[data-unsaved=true]') &&
-                      !window.confirm('Discard unsaved changes before opening checklists?')
-                    )
-                      return;
-                    setPage('checklists');
-                  }}
                 />
-              </aside>
-            </div>
-          ) : safePage === 'tasks' ? (
-            <Tasks key="alltasks" data={data} onRefresh={refresh} />
-          ) : safePage === 'users' ? (
-            <Users data={data} onRefresh={refresh} />
-          ) : safePage === 'roles' ? (
-            <Roles />
-          ) : safePage === 'settings' ? (
-            <ProjectSettings />
-          ) : safePage === 'about' ? (
-            <About />
-          ) : safePage === 'feedback' ? (
-            <FeedbackRegister />
-          ) : safePage === 'reports' ? (
-            <Reports data={data} onRefresh={refresh} />
-          ) : safePage === 'team' ? (
-            <Team data={data} onRefresh={refresh} />
-          ) : safePage === 'audit' ? (
-            <Audit data={data} />
-          ) : safePage === 'resources' ? (
-            <Resources data={data} onRefresh={refresh} />
-          ) : (
-            <div className="panel">
-              <EmptyState
-                title="Migration in progress"
-                description="This area is unavailable. Contact your administrator if you need access."
+              </>
+            ) : safePage === 'projects' ? (
+              <Projects
+                data={data}
+                onRefresh={refresh}
+                onConfigure={
+                  data.permissions.manageSettings ? () => setPage('settings') : undefined
+                }
               />
-            </div>
-          )}
+            ) : safePage === 'mywork' ? (
+              <div className="my-work-layout">
+                <div className="my-work-tasks">
+                  <Tasks key="mywork" data={data} onRefresh={refresh} onlyMine />
+                </div>
+                <aside className="my-work-checklists" aria-label="My daily checklists">
+                  <CapacityWarnings embedded />
+                  <Checklists
+                    key={
+                      data.userId +
+                      ':' +
+                      data.profile +
+                      ':' +
+                      Boolean(data.permissions.manageChecklists) +
+                      ':' +
+                      Boolean(data.permissions.reviewChecklists)
+                    }
+                    embedded
+                    onOpen={() => {
+                      if (
+                        document.querySelector('[data-unsaved=true]') &&
+                        !window.confirm('Discard unsaved changes before opening checklists?')
+                      )
+                        return;
+                      setPage('checklists');
+                    }}
+                  />
+                </aside>
+              </div>
+            ) : safePage === 'tasks' ? (
+              <Tasks key="alltasks" data={data} onRefresh={refresh} />
+            ) : safePage === 'users' ? (
+              <Users data={data} onRefresh={refresh} />
+            ) : safePage === 'roles' ? (
+              <Roles />
+            ) : safePage === 'settings' ? (
+              <ProjectSettings />
+            ) : safePage === 'about' ? (
+              <About />
+            ) : safePage === 'feedback' ? (
+              <FeedbackRegister />
+            ) : safePage === 'reports' ? (
+              <Reports data={data} onRefresh={refresh} />
+            ) : safePage === 'team' ? (
+              <Team data={data} onRefresh={refresh} />
+            ) : safePage === 'audit' ? (
+              <Audit data={data} />
+            ) : safePage === 'resources' ? (
+              <Resources data={data} onRefresh={refresh} />
+            ) : (
+              <div className="panel">
+                <EmptyState
+                  title="Migration in progress"
+                  description="This area is unavailable. Contact your administrator if you need access."
+                />
+              </div>
+            )}
+          </ErrorBoundary>
         </section>
       </main>
     </div>

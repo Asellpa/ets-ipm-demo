@@ -68,14 +68,25 @@ export default function Users({
     setBusy(true);
     setError('');
     try {
-      await request('/admin/users/' + u.id + (u.active !== false ? '/offboard' : ''), {
-        method: u.active !== false ? 'POST' : 'PATCH',
-        body: JSON.stringify(
-          u.active !== false ? { reason: 'Offboarded by administrator' } : { active: true },
-        ),
-      });
+      const result = await request<{ openTasks?: number }>(
+        '/admin/users/' + u.id + (u.active !== false ? '/offboard' : ''),
+        {
+          method: u.active !== false ? 'POST' : 'PATCH',
+          body: JSON.stringify(
+            u.active !== false ? { reason: 'Offboarded by administrator' } : { active: true },
+          ),
+        },
+      );
       await load();
       await onRefresh();
+      if (u.active !== false)
+        setMessage(
+          u.name +
+            ' was offboarded.' +
+            (result.openTasks
+              ? ` ${result.openTasks} open ${result.openTasks === 1 ? 'task needs' : 'tasks need'} a new assignee; project leads have been notified.`
+              : ''),
+        );
     } catch (err) {
       setError((err as Error).message);
     } finally {

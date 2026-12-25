@@ -427,7 +427,9 @@ export default function Projects({
                 {rows.flatMap((p) => [
                   <tr key={p.id}>
                     {visible.map((f) => (
-                      <td key={f.key}>{cell(p, f)}</td>
+                      <td key={f.key} className={'register-' + f.key}>
+                        {cell(p, f)}
+                      </td>
                     ))}
                     {(register.config.actions || ['tasks', 'edit']).length > 0 && (
                       <td>

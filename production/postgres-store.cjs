@@ -14,15 +14,21 @@ function pool() {
     application_name: 'ets-ipm',
   });
 }
+// Stored order of the records in a loaded snapshot, kept outside the domain data.
+const storedPositions = new WeakMap();
 async function load(client) {
   const meta = await client.query('SELECT data FROM ipm_meta WHERE id=true');
   if (!meta.rows.length)
     throw Error('Database is empty. Run the reviewed JSON import before starting.');
-  const db = structuredClone(meta.rows[0].data);
+  const db = structuredClone(meta.rows[0].data),
+    positions = new Map();
   for (const kind of core)
-    db[kind] = (await client.query(`SELECT data FROM ipm_${kind} ORDER BY position`)).rows.map(
-      (r) => r.data,
-    );
+    db[kind] = (
+      await client.query(`SELECT id,position,data FROM ipm_${kind} ORDER BY position`)
+    ).rows.map((r) => {
+      positions.set(kind + '\0' + r.id, r.position);
+      return r.data;
+    });
   db.projectWorkflows = Object.fromEntries(
     (await client.query('SELECT project_id,data FROM ipm_workflows')).rows.map((r) => [
       r.project_id,
@@ -31,11 +37,14 @@ async function load(client) {
   );
   for (const row of (
     await client.query(
-      'SELECT kind,data FROM ipm_collections WHERE kind<>$1 ORDER BY kind,position',
+      'SELECT kind,id,position,data FROM ipm_collections WHERE kind<>$1 ORDER BY kind,position',
       [SECURITY_KIND],
     )
-  ).rows)
+  ).rows) {
+    positions.set(row.kind + '\0' + row.id, row.position);
     (db[row.kind] ||= []).push(row.data);
+  }
+  storedPositions.set(db, positions);
   return db;
 }
 function records(db) {
@@ -58,11 +67,58 @@ function records(db) {
   return result;
 }
 /**
+ * Give an ordered collection increasing positions while moving as few stored rows as possible.
+ * Adding one record at either end must not rewrite the whole history.
+ */
+function arrange(keys, stored) {
+  const old = keys.map((key) => stored.get(key)),
+    tails = [],
+    previous = [];
+  // Longest increasing run of stored positions: these rows can stay where they are.
+  for (let i = 0; i < old.length; i++) {
+    if (old[i] === undefined) continue;
+    let low = 0,
+      high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (old[tails[middle]] < old[i]) low = middle + 1;
+      else high = middle;
+    }
+    previous[i] = low ? tails[low - 1] : -1;
+    tails[low] = i;
+  }
+  const kept = [];
+  for (let i = tails.length ? tails.at(-1) : -1; i >= 0; i = previous[i]) kept.push(i);
+  kept.reverse();
+  const result = old.map(() => undefined);
+  if (!kept.length) return result.map((_, i) => i);
+  for (const i of kept) result[i] = old[i];
+  for (let i = kept[0] - 1; i >= 0; i--) result[i] = result[i + 1] - 1;
+  for (let k = 0; k < kept.length; k++) {
+    const start = kept[k],
+      end = kept[k + 1] ?? result.length;
+    // No free numbers between two kept rows: renumber this collection once.
+    if (end < result.length && old[end] - old[start] < end - start) return result.map((_, i) => i);
+    for (let i = start + 1; i < end; i++) result[i] = result[i - 1] + 1;
+  }
+  return result;
+}
+/**
  * Persist the transaction's domain diff with parameterised values; dynamic table names come from the fixed application inventory.
  */
 async function save(client, db, before = {}) {
   const next = records(db),
-    previous = records(before);
+    previous = records(before),
+    stored = storedPositions.get(db) || new Map(),
+    collections = new Map();
+  for (const [key, r] of next)
+    if (r.position !== undefined) {
+      const name = r.kind || r.table;
+      if (!collections.has(name)) collections.set(name, []);
+      collections.get(name).push(key);
+    }
+  for (const keys of collections.values())
+    arrange(keys, stored).forEach((position, i) => (next.get(keys[i]).position = position));
   for (const [key, r] of previous)
     if (!next.has(key)) {
       if (r.table === 'ipm_workflows')
@@ -72,7 +128,12 @@ async function save(client, db, before = {}) {
       else await client.query(`DELETE FROM ${r.table} WHERE id=$1`, [r.key]);
     }
   for (const [key, r] of next) {
-    if (JSON.stringify(r) === JSON.stringify(previous.get(key))) continue;
+    if (
+      previous.has(key) &&
+      r.position === stored.get(key) &&
+      JSON.stringify(r.data) === JSON.stringify(previous.get(key).data)
+    )
+      continue;
     if (r.table === 'ipm_workflows')
       await client.query(
         'INSERT INTO ipm_workflows(project_id,data) VALUES($1,$2) ON CONFLICT(project_id) DO UPDATE SET data=excluded.data',
@@ -225,4 +286,4 @@ function securityMap(name, fallback = new Map()) {
     },
   };
 }
-module.exports = { create, pool, load, save, LOCK, securityMap };
+module.exports = { arrange, create, pool, load, save, LOCK, securityMap };

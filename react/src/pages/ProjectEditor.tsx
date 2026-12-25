@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { request } from '../api';
+import { localToday } from '../calendar';
 import { type Project } from '../types/api';
 import { compatibleWorkflows, eligibleTypes, type Template } from '../workflow-catalog';
 
@@ -131,7 +132,7 @@ export default function ProjectEditor({
       initial[field.key] = String(
         (project as unknown as Record<string, unknown> | undefined)?.[field.key] ?? '',
       );
-    if (!project) initial.startDate = new Date().toISOString().slice(0, 10);
+    if (!project) initial.startDate = localToday();
     for (const field of pricingFields)
       initial[field.key] = String(
         (project as unknown as { pricing?: Record<string, string> } | undefined)?.pricing?.[
