@@ -4,7 +4,7 @@ Reviewed 25 December 2026 from `react-migration` base `d564ef6594db8f292733d4306
 
 ## Changes in this pass
 
-- Reformat owned application sources using the existing Prettier standard. The root format/check commands cover 150 application source files and CI enforces the check. Generated frontend output and TypeScript build metadata are now ignored by Git.
+- Reformat owned application sources using the existing Prettier standard. The root format/check commands cover 151 application source files and CI enforces the check. Generated frontend output and TypeScript build metadata are now ignored by Git.
 - Separate multi-component React modules into focused component files. Shared settings, workflow, checklist, feedback, resource and API types now have independent modules. API transport is separate from task ownership/UI access helpers.
 - Extract pure workflow/catalogue/field, date/presentation and CSV helpers. The component tree has no runtime import cycles in the checked source graph, and every TSX file has at most one React component.
 - Add 146 function/component explanations and 17 module notes around important responsibilities, authorization boundaries, saved snapshots, revisions, time evidence, session handling, private logs, files and storage.
@@ -32,6 +32,6 @@ No new critical/high security vulnerability is claimed by the maintainability fi
 
 ## Validation scope
 
-The pre-refactor local baseline passed build and 50 backend tests, with the three PostgreSQL cases skipped because no disposable local service was configured. The refactored build, lint, 150-file formatting check, built-preview browser-header test and the same 50 local backend cases passed. Full browser and disposable PostgreSQL CI results are recorded on the corresponding pull request/release; do not infer completion from this document's existence.
+The pre-refactor local baseline passed build and 50 backend tests, with the three PostgreSQL cases skipped because no disposable local service was configured. The refactored build, lint, formatting check, built-preview browser-header test and the same 50 local backend cases passed. An initial browser run caught a stylesheet cascade change caused by import sorting; global styles now use one explicitly ordered CSS entry. Full browser retest and disposable PostgreSQL CI results are recorded on the corresponding pull request/release; do not infer completion from this document's existence.
 
 No dedicated tests were added merely to assert whitespace or the new filenames. Existing behaviour, permission, race, snapshot, sign-off, import/export, file, time and responsive tests are the primary regressions. See [CODE_GUIDE.md](CODE_GUIDE.md) for the new layout and development commands.

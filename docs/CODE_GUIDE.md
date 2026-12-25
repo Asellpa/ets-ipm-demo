@@ -14,6 +14,7 @@ Updated 25 December 2026. Work on `react-migration`; preserve the current securi
 | `react/src/lib/` | Small helpers without React rendering: CSV parsing, task ownership/UI access and semantic colours. |
 | `react/src/types/` | Shared API and domain shapes, independent of page components. Types do not validate incoming JSON. |
 | `react/src/api.ts` | Same-origin requests, errors, support references and conditional bootstrap caching. |
+| `react/src/app.css` | Explicit global stylesheet order. Keep this cascade in one place when organising TypeScript imports. |
 | `react/src/project-utils.ts`, `calendar.ts` | Existing shared progress/status and local-date helpers. Date-policy consolidation is still a follow-up. |
 | Root policy modules | Server business rules for workflow progression, fields, commercial access, ownership, time, clients and checklists. |
 | `server.js` | HTTP entry point, authentication, transport, response masking and remaining inline routes. It is still a large orchestration file. |

@@ -1,0 +1,6 @@
+/* Preserve the global cascade in one entry; sorting TypeScript imports must not reorder it. */
+@import './styles.css';
+@import './typography.css';
+@import './appearance.css';
+@import './components/app-navigation.css';
+@import './pages/workflows.css';
