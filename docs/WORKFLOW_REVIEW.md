@@ -39,3 +39,15 @@ Choosing a default saves a selection on every new project of that type. A recurr
 ### Validation record
 
 React build and lint passed. All 53 backend tests passed with zero skips, including three tests using a disposable PostgreSQL 17 database. The built-page protection test passed. The Chromium suite passed all 81 cases present at the time of the full run. After the final layout and legacy-project label adjustments, six focused browser cases passed, including the additional custom-type scenario. Desktop and 390-pixel checks covered the workflow list, designer and project form. The local demo database checksum matched before and after testing. These checks do not establish live Windows or Cloudflare settings or business acceptance.
+
+## TEST follow-up on project creation and child objects
+
+The project preview included work from child objects in its totals but only named the top-level stages. After saving, indentation was the main clue connecting each child to its parent. A user opening a child had to find the parent again to sign it off.
+
+- Before saving, expand a stage to check its visible children and parallel work. If both lead selectors are empty, the form explains how to enable Save project.
+- After saving, expand or collapse branches, check progress for visible direct children and use Open child to reach the first active child. For another parallel child, choose its name in the list. Parent returns one level. A child with children of its own still needs parent sign-off.
+- The list counts only visible children. The server still checks all prerequisites. A full count alone cannot authorise completion. The preview uses the current template and the open project uses its saved workflow.
+
+[The browser check](../tests/e2e/child-objects.spec.cjs) uses a synthetic drawing review. It covers three levels, cancelling navigation with a draft, saving required fields, completing a child, signing off its parent and reaching parallel work at 390 pixels. [The API check](../tests/workflow-library.test.cjs) covers hidden branches, commercial restrictions, sibling order and the preview response fields. The focused run passed 9 browser cases and 12 backend and typography checks. The React build and lint passed.
+
+For user acceptance, ask a project lead to predict the work before saving, complete the drawing check, return to its parent and explain why Delivery is still pending. Record any prompts they need. Confirm the sequence with Stephan before promotion. Automated checks do not establish that the team can do this unaided.

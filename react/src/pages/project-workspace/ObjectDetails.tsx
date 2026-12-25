@@ -19,6 +19,7 @@ export function ObjectDetails({
   onDirtyChange,
   onBusyChange,
   tools,
+  links,
 }: {
   node: WorkNode;
   instance: Instance;
@@ -28,6 +29,7 @@ export function ObjectDetails({
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   tools?: ReactNode;
+  links: ReactNode;
 }) {
   const [values, setValues] = useState(node.values || {});
   const previousValues = useRef(JSON.stringify(node.values || {}));
@@ -39,10 +41,6 @@ export function ObjectDetails({
   const [comment, setComment] = useState('');
   const [saved, setSaved] = useState(false);
   const changed = Object.entries(values).some(([key, value]) => value !== node.values[key]);
-  useEffect(() => {
-    onDirtyChange(changed || !!comment.trim());
-    return () => onDirtyChange(false);
-  }, [changed, comment, onDirtyChange]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -53,6 +51,18 @@ export function ObjectDetails({
   const [assignee, setAssignee] = useState('Unassigned');
   const [estimate, setEstimate] = useState(0);
   const [existing, setExisting] = useState('');
+  const [taskDefaults, setTaskDefaults] = useState({ assignee, estimate });
+  const dirty =
+    changed ||
+    !!comment.trim() ||
+    !!taskTitle ||
+    !!existing ||
+    estimate !== taskDefaults.estimate ||
+    assignee !== taskDefaults.assignee;
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   const review = !node.parent && /review|closure/i.test(node.name);
   const linked = data.tasks.filter((t) =>
     review ? t.projectId === project.id && Number(t.level || 3) >= 3 : node.tasks.includes(t.id),
@@ -125,6 +135,7 @@ export function ObjectDetails({
         }),
       });
       setTaskTitle('');
+      setTaskDefaults({ assignee, estimate });
       await onChange();
     } catch (e) {
       setError((e as Error).message);
@@ -156,8 +167,8 @@ export function ObjectDetails({
     <section className="panel project-object" aria-label="Selected workflow object">
       <div className="toolbar">
         <div>
-          <small>{node.type === 'stage' ? 'Lifecycle phase' : node.type}</small>
-          <h2>{node.name}</h2>
+          <small>{node.parent ? 'Child object' : 'Parent stage'}</small>
+          <h2 tabIndex={-1}>{node.name}</h2>
           {node.view !== 'hours' &&
             node.hours &&
             (node.hours.estimate > 0 || node.hours.actual > 0) && (
@@ -171,6 +182,7 @@ export function ObjectDetails({
           {node.status}
         </span>
       </div>
+      {links}
       {node.status === 'Pending' && (
         <p className="permission-note">
           Waiting for earlier objects to be signed off. Planning is available only with assignment
@@ -182,6 +194,16 @@ export function ObjectDetails({
           This object is read-only with your access profile. Assigned tasks may still allow status
           updates and time logging.
         </p>
+      )}
+      {node.blockers.length > 0 && node.status === 'In progress' && (
+        <div className="object-blockers">
+          <strong>Before completing this object</strong>
+          <ul>
+            {node.blockers.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
       )}
       {tools}
       {node.fields.length > 0 && (
@@ -386,11 +408,6 @@ export function ObjectDetails({
           {new Date(node.notificationSentAt).toLocaleString()}.
         </p>
       )}
-      {node.requiresSignoff && !node.signedOffBy && (
-        <p className="permission-note">
-          Sign-off: assigned project manager or supervisor, after required work is complete.
-        </p>
-      )}
       {node.signedOffBy && (
         <p>
           Signed off by {node.signedOffBy}
@@ -488,20 +505,17 @@ export function ObjectDetails({
             )}
         </>
       )}
-      {node.blockers.length > 0 && node.status === 'In progress' && (
-        <div className="object-blockers">
-          <strong>Before completing this object</strong>
-          <ul>
-            {node.blockers.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {node.status === 'Completed' && !node.signedOffBy && (
         <p>
           Completed by {node.completedBy}{' '}
           {node.completedAt ? 'on ' + new Date(node.completedAt).toLocaleString() : ''}.
+        </p>
+      )}
+      {node.status === 'In progress' && !node.canComplete && (
+        <p className="muted">
+          {node.requiresSignoff || approval
+            ? 'The assigned manager or supervisor needs Approve access to sign off after the work is complete.'
+            : 'The assigned manager or supervisor needs Complete access to finish this child.'}
         </p>
       )}
       {(node.canComplete || node.canReopen) && (
@@ -519,6 +533,9 @@ export function ObjectDetails({
             onChange={(e) => setComment(e.target.value)}
           />
         </label>
+      )}
+      {node.canComplete && changed && (
+        <p className="muted">Save object fields before completing this step.</p>
       )}
       <div className="form-actions">
         {node.canReopen && (
@@ -550,12 +567,6 @@ export function ObjectDetails({
           </button>
         )}
       </div>
-      {node.requiresSignoff && node.status !== 'Completed' && !node.canComplete && (
-        <p className="muted">
-          Completion requires the assigned project manager or supervisor, with Complete access for a
-          normal child object or Approve access for a parent or approval.
-        </p>
-      )}
       {error && (
         <p className="error" role="alert">
           {error}

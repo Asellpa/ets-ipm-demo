@@ -1,3 +1,4 @@
+import { useLocalBack } from '../components/page-back';
 import { useState } from 'react';
 import { request } from '../api';
 import { type Session, type User } from '../types/api';
@@ -11,9 +12,15 @@ export default function Team({
   data: Session;
   onRefresh: () => Promise<void>;
 }) {
+  const [initial, setInitial] = useState<User | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const dirty =
+    !!editing &&
+    ((editing.position || '') !== (initial?.position || '') ||
+      editing.capacity !== initial?.capacity);
+  useLocalBack(editing ? () => setEditing(null) : undefined, { blocked: busy });
   return (
     <section className="panel">
       <h2>Team roster</h2>
@@ -24,6 +31,7 @@ export default function Team({
       )}
       {editing && (
         <form
+          data-unsaved={dirty || undefined}
           className="editor"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -88,7 +96,14 @@ export default function Team({
                 <td>{u.capacity ?? '—'}</td>
                 {data.permissions.manageTeam && (
                   <td>
-                    <button onClick={() => setEditing({ ...u })}>Edit availability</button>
+                    <button
+                      onClick={() => {
+                        setInitial(u);
+                        setEditing({ ...u });
+                      }}
+                    >
+                      Edit availability
+                    </button>
                   </td>
                 )}
               </tr>

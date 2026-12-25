@@ -4,6 +4,7 @@ import { type Project, type Session } from '../types/api';
 import type { Instance, WorkNode } from '../types/project-workspace';
 import { compatibleWorkflows, type Template } from '../workflow-catalog';
 import { ObjectDetails } from './project-workspace/ObjectDetails';
+import { ProjectSteps, StepLinks } from './ProjectSteps';
 
 /**
  * Load one saved workflow instance and navigate its ordered objects without substituting the current template.
@@ -32,6 +33,7 @@ export default function ProjectWorkspace({
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(initialNodeId || '');
+  const layout = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const reportDirty = useCallback(
     (value: boolean) => {
@@ -41,16 +43,24 @@ export default function ProjectWorkspace({
     [onDirtyChange],
   );
   function navigate(id: string) {
-    if (busy || id === selected) return;
+    if (busy || id === selected) return false;
     if (
-      (dirty.current || !!document.querySelector('.project-object [data-unsaved=true]')) &&
-      !window.confirm('Discard unsaved object fields, time entries or comment?')
+      (dirty.current || layout.current?.querySelector('.project-object [data-unsaved=true]')) &&
+      !window.confirm('Discard unsaved changes to this object?')
     )
-      return;
+      return false;
     reportDirty(false);
     setSelected(id);
-    const body = document.querySelector('.project-popup-body');
-    if (body) body.scrollTop = 0;
+    window.requestAnimationFrame(() => {
+      const heading = layout.current?.querySelector<HTMLElement>('.project-object h2');
+      heading?.focus({ preventScroll: true });
+      const object = heading?.closest('.project-object');
+      const body = object?.closest('.project-popup-body');
+      if (body && object) {
+        body.scrollTop += object.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      }
+    });
+    return true;
   }
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
@@ -130,29 +140,8 @@ export default function ProjectWorkspace({
       setBusy(false);
     }
   }
-  const ordered: WorkNode[] = [];
-  function append(parent: string) {
-    for (const item of instance?.nodes.filter((n) => (n.parent || '') === parent) || []) {
-      ordered.push(item);
-      append(item.id);
-    }
-  }
-  append('');
   const node = instance?.nodes.find((n) => n.id === selected);
   const person = (id?: string) => data.users.find((u) => u.id === id)?.name || 'Unassigned';
-  function depth(node: WorkNode) {
-    let count = 0,
-      current = node;
-    const seen = new Set<string>();
-    while (current.parent && !seen.has(current.id)) {
-      seen.add(current.id);
-      const parent = instance?.nodes.find((n) => n.id === current.parent);
-      if (!parent) break;
-      count++;
-      current = parent;
-    }
-    return Math.min(count, 6);
-  }
   return (
     <>
       {!embedded && (
@@ -230,7 +219,7 @@ export default function ProjectWorkspace({
         )
       ) : (
         <>
-          <div className="project-workflow-layout">
+          <div className="project-workflow-layout" ref={layout}>
             <nav className="panel project-object-list" aria-label="Project workflow objects">
               <div className="workflow-nav-caption">
                 <strong>{instance.name}</strong>
@@ -240,23 +229,12 @@ export default function ProjectWorkspace({
                     : instance.completed + ' / ' + instance.total + ' objects complete'}
                 </small>
               </div>
-              {ordered.map((item) => (
-                <button
-                  key={item.id}
-                  disabled={busy}
-                  className={selected === item.id ? 'selected' : ''}
-                  style={{ paddingLeft: 12 + depth(item) * 16 }}
-                  aria-label={item.name}
-                  aria-current={selected === item.id ? 'step' : undefined}
-                  onClick={() => navigate(item.id)}
-                >
-                  <span>{item.name}</span>
-                  <small>
-                    {item.status}
-                    {item.parallelWithPrevious ? ' · Parallel' : ''}
-                  </small>
-                </button>
-              ))}
+              <ProjectSteps
+                nodes={instance.nodes}
+                selected={node}
+                busy={busy}
+                navigate={navigate}
+              />
               <details className="workflow-version">
                 <summary>Workflow version</summary>
                 <p>{instance.version}</p>
@@ -276,6 +254,14 @@ export default function ProjectWorkspace({
                 onChange={refresh}
                 onDirtyChange={reportDirty}
                 onBusyChange={setBusy}
+                links={
+                  <StepLinks
+                    nodes={instance.nodes}
+                    selected={node}
+                    busy={busy}
+                    navigate={navigate}
+                  />
+                }
                 tools={renderTools?.(node, refresh)}
               />
             ) : (

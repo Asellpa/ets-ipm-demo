@@ -214,3 +214,29 @@ test('creation preview excludes restricted stages, child tasks and financial met
     hours: 0,
   });
 });
+
+test('creation preview nests only permitted children, preserving sibling order without field or task data', () => {
+  const { preview } = require('../workflow-runtime');
+  const workflow = {
+    projectType: 'internal_eer',
+    nodes: [
+      {id: 'one', name: 'Brief', parent: 'stage', taskTemplates: ['Confidential title']},
+      {id: 'stage', name: 'Delivery', parent: ''},
+      {id: 'two', name: 'Checks', parent: 'stage', parallelWithPrevious: true},
+      {id: 'three', name: 'Proof', parent: 'two', fields: [{label: 'Private'}]},
+      {id: 'private', name: 'Hidden step', parent: 'stage', permissions: {staff: 'hidden'}},
+      {id: 'hidden-sub', name: 'Notes', parent: 'private', permissions: {staff: 'view'}},
+      {id: 'money', name: 'Pricing', parent: 'stage', taskTemplates: ['Secret estimate']},
+      {id: 'nested', name: 'Review', parent: 'money'},
+    ],
+  };
+  const before = structuredClone(workflow);
+  assert.deepEqual(preview(workflow, {id: 'u', profileId: 'staff'}, {createEER: true}), {
+    steps: [{name: 'Delivery', parallel: false, children: [
+      {name: 'Brief', parallel: false},
+      {name: 'Checks', parallel: true, children: [{name: 'Proof', parallel: false}]},
+    ]}],
+    tasks: 1, departments: 0, hours: 0,
+  });
+  assert.deepEqual(workflow, before);
+});

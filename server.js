@@ -27,6 +27,17 @@ const Pg = require('./production/postgres-store.cjs');
 const store = process.env.DATABASE_URL ? Pg.create() : null;
 const Files = require('./production/files.cjs');
 const sessions = Pg.securityMap('sessions');
+// Browsers share cookies across ports on the same host. Keep TEST separate.
+const testInstance = process.env.ETS_TEST_INSTANCE === '1';
+const sessionCookie = testInstance ? 'ets_test_session' : 'ets_session';
+const roadmap =
+  testInstance &&
+  !store &&
+  process.env.AUTH_MODE === 'local' &&
+  process.env.NODE_ENV !== 'production' &&
+  path.basename(DATA) === '.ipm-test'
+    ? require('./scripts/test-roadmap.cjs')
+    : null;
 const tokenKey = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 const RequestSecurity = require('./request-security');
 const Records = require('./record-validation');
@@ -324,7 +335,7 @@ function notifyOpenWork(db, target, actor) {
  * Expire local sessions by absolute/idle age and record activity only for a still-valid session.
  */
 function sessionOf(req) {
-  const t = cookies(req).ets_session,
+  const t = cookies(req)[sessionCookie],
     key = t && tokenKey(t),
     s = key && sessions.get(key);
   if (
@@ -901,7 +912,7 @@ async function handle(req, res) {
       user.lastLoginAt = now();
       write(db);
       return send(res, 200, { ok: true, user: user.name }, 'application/json', {
-        'Set-Cookie': `ets_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${RequestSecurity.secureCookie(req) ? '; Secure' : ''}`,
+        'Set-Cookie': `${sessionCookie}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800${RequestSecurity.secureCookie(req) ? '; Secure' : ''}`,
       });
     }
     if (req.method === 'POST' && u.pathname === '/api/logout') {
@@ -909,11 +920,12 @@ async function handle(req, res) {
         user = currentUser(req, db);
       req.securityEvent.account = SecurityEvents.account(user);
       await securityEvents.begin(req, db, user);
-      const t = cookies(req).ets_session;
+      const t = cookies(req)[sessionCookie];
       if (t) sessions.delete(tokenKey(t));
       return send(res, 200, { ok: true }, 'application/json', {
         'Set-Cookie':
-          'ets_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' +
+          sessionCookie +
+          '=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' +
           (RequestSecurity.secureCookie(req) ? '; Secure' : ''),
       });
     }
@@ -927,6 +939,14 @@ async function handle(req, res) {
       user = A?.user,
       ps = A?.permissions || {};
     if (req.securityEvent) await securityEvents.begin(req, db, user);
+
+    if (u.pathname === '/api/test/roadmap') {
+      if (!roadmap?.permitted(db, user)) return send(res, 404, { error: 'Page unavailable' });
+      if (!['GET', 'PUT'].includes(req.method))
+        return send(res, 405, { error: 'Method not allowed' });
+      const update = req.method === 'PUT' ? await body(req) : undefined;
+      return send(res, 200, roadmap.access(DATA, update));
+    }
 
     if (u.pathname === '/api/admin/security-events') {
       if (!isSystemAdmin(user))
@@ -1475,6 +1495,7 @@ async function handle(req, res) {
               WF.canRead(db, project(db, n.projectId), user, ps, n.workflowNodeId)),
         );
       const packet = {
+        ...(roadmap?.permitted(db, user) ? { testRoadmap: true } : {}),
         workDate,
         authMode: process.env.AUTH_MODE === 'proxy' ? 'proxy' : 'local',
         actorId: user.id,
@@ -3911,7 +3932,13 @@ async function start() {
   server.listen(
     PORT,
     process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
-    () => console.log(`ETS IPM running on port ${server.address().port}`),
+    () => {
+      const port = server.address().port;
+      if (testInstance && process.send) {
+        process.once('disconnect', () => process.emit('SIGTERM'));
+        process.send({ port });
+      } else console.log(`ETS IPM running on port ${port}`);
+    },
   );
 }
 start().catch((e) => {

@@ -81,10 +81,6 @@ export default function AppNavigation<Page extends string>({
                     onClick={() => {
                       if (!onNavigate(item.id)) return;
                       setExpanded(false);
-                      window.scrollTo({ top: 0, behavior: 'instant' });
-                      window.requestAnimationFrame(() =>
-                        document.getElementById('page-heading')?.focus({ preventScroll: true }),
-                      );
                     }}
                   >
                     {item.label}

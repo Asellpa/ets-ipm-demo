@@ -8,7 +8,90 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  scrollbar-color: #60748b #0b1927;
+}
+/* Firefox uses the native thin scrollbar. Keep an 8px hit area and a
+   rounded thumb on Windows Chromium without the extra track and arrows. */
+@media (forced-colors: none) {
+  .sidebar,
+  .sidebar-links,
+  .project-register-scroll {
+    scrollbar-color: #637f97 transparent;
+    scrollbar-width: thin;
+  }
+  .project-register-scroll {
+    --scroll-thumb-hover: var(--muted-text);
+  }
+  @supports selector(::-webkit-scrollbar) {
+    .sidebar,
+    .sidebar-links,
+    .project-register-scroll {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    :is(.sidebar, .sidebar-links, .project-register-scroll)::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    :is(.sidebar, .sidebar-links, .project-register-scroll)::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    :is(.sidebar, .sidebar-links, .project-register-scroll)::-webkit-scrollbar-button {
+      display: none;
+    }
+    :is(.sidebar, .sidebar-links, .project-register-scroll)::-webkit-scrollbar-thumb {
+      border-radius: 8px;
+      background-color: #637f97;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    :is(.sidebar, .sidebar-links, .project-register-scroll)::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scroll-thumb-hover, #95b3c9);
+      border-width: 1px;
+    }
+  }
+}
+.page-heading-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  min-height: var(--control-height);
+  padding: 8px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
+}
+.page-back:enabled:hover {
+  background: var(--page);
+  border-color: var(--muted-text);
+}
+.page-back svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.page-back:disabled {
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .page-heading-group {
+    gap: 12px;
+  }
+  .main .page-back {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    justify-content: center;
+  }
+  .page-back span {
+    display: none;
+  }
 }
 .sidebar-heading {
   display: flex;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../api';
+import { useLocalBack } from '../components/page-back';
 import type { Catalog, Template } from '../types/checklists';
 import { starters } from './checklists/checklist-defaults';
 import { RunForm } from './checklists/RunForm';
@@ -23,6 +24,7 @@ export default function Checklists({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
+  useLocalBack(editing ? () => setEditing(null) : undefined, { blocked: busy });
   const [page, setPage] = useState(1),
     [status, setStatus] = useState('all'),
     [date, setDate] = useState(''),

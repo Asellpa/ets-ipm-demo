@@ -10,6 +10,7 @@ export const sections: {
     items: [
       { id: 'overview', label: 'Overview' },
       { id: 'mywork', label: 'My Work' },
+      { id: 'roadmap', label: 'My roadmap' },
       { id: 'checklists', label: 'Shift Checklists' },
       { id: 'clients', label: 'Clients', permission: 'viewClients' },
       { id: 'projects', label: 'Project Register' },
@@ -48,5 +49,9 @@ export const labels = Object.fromEntries(
 
 /**
  * Filter navigation affordances only. This does not grant API, object or field access.
+ * The roadmap exists only where the server reports a TEST workspace.
  */
-export const visible = (session: Session, p?: string) => !p || Boolean(session.permissions[p]);
+export const visible = (session: Session, item: { id: Page; permission?: string }) =>
+  item.id === 'roadmap'
+    ? session.testRoadmap === true
+    : !item.permission || Boolean(session.permissions[item.permission]);

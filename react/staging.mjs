@@ -1,0 +1,113 @@
+// One TEST process owns a separate Vite build and a private loopback API.
+import process from 'node:process';
+import console from 'node:console';
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath, URL } from 'node:url';
+import { build, preview } from 'vite';
+import staging from '../scripts/staging-data.cjs';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const project = path.resolve(root, '..');
+
+async function password() {
+  if (process.argv.includes('--password-stdin'))
+    return fs.readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+  return staging.promptTestPassword();
+}
+
+async function start() {
+  const { port, host, allowedHosts, origin } = staging.testEndpoint(
+    process.argv.slice(2),
+    process.env.CODEX_PREVIEW_HOST,
+  );
+  const probe = net.createServer();
+  probe.listen(port, host);
+  await once(probe, 'listening');
+  await new Promise((resolve) => probe.close(resolve));
+
+  const paths = await staging.prepareTestData(project, password);
+  const options = {
+    root,
+    mode: 'staging',
+    envDir: false,
+    build: { outDir: 'dist-test' },
+    logLevel: 'warn',
+  };
+  await build({
+    ...options,
+    plugins: [
+      {
+        name: 'label-test-only',
+        transformIndexHtml(html) {
+          return html
+            .replace('ETS IPM · Demo', 'ETS IPM · TEST')
+            .replace(
+              '<body>',
+              '<body><div role="note" style="padding:7px;text-align:center;background:#ffdf8f;color:#382000;font-weight:600">TEST · Use synthetic data only</div>',
+            );
+        },
+      },
+    ],
+  });
+
+  const api = fork(path.join(project, 'server.js'), [], {
+    cwd: project,
+    env: staging.testEnvironment(paths, origin),
+    execArgv: [],
+  });
+  let frontend;
+  let stopping = false;
+  async function stop(code) {
+    if (stopping) return;
+    stopping = true;
+    process.exitCode = code;
+    if (api.connected) api.disconnect();
+    if (frontend) await frontend.close();
+  }
+  api.once('exit', () => {
+    if (!stopping) {
+      console.error('TEST API stopped.');
+      void stop(1);
+    }
+  });
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void stop(0));
+  try {
+    const [{ port: apiPort }] = await Promise.race([
+      once(api, 'message'),
+      once(api, 'exit').then(() => {
+        throw Error('TEST API failed to start.');
+      }),
+    ]);
+    if (!Number.isInteger(apiPort) || apiPort <= 0) throw Error('Invalid TEST API port.');
+    frontend = await preview({
+      ...options,
+      preview: {
+        host,
+        port,
+        strictPort: true,
+        allowedHosts,
+        proxy: { '/api': { target: 'http://127.0.0.1:' + apiPort, changeOrigin: false } },
+      },
+    });
+    if (stopping) return frontend.close();
+    console.log(
+      'TEST listening on ' + host + ':' + port + ' · tester / ID 9001 · synthetic data only',
+    );
+    console.log('Sign-in address after routing is configured: ' + origin);
+  } catch (error) {
+    await stop(1);
+    throw error;
+  }
+}
+start().catch((error) => {
+  console.error(
+    error.code === 'EADDRINUSE'
+      ? 'Port 5275 is already in use. Check the running TEST instance.'
+      : 'TEST startup failed. ' + error.message,
+  );
+  process.exitCode = 1;
+});

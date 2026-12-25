@@ -20,6 +20,7 @@ export type TimeEntry = {
 };
 
 export type Session = {
+  testRoadmap?: boolean;
   projectTypes?: import('./business-settings').ProjectType[];
   preferences?: { appearance: 'light' | 'dark' | 'system' };
   authMode?: 'local' | 'proxy';

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { request } from '../api';
+import { useLocalBack } from '../components/page-back';
 import { type Session, type User } from '../types/api';
 import { type ProfileField } from '../types/business-settings';
 import { ProfileFields } from './settings/ProfileFields';
@@ -93,6 +94,56 @@ export default function Users({
       setBusy(false);
     }
   }
+  const newUser: Draft = {
+    id: '',
+    name: '',
+    username: '',
+    userId: '',
+    profileId: profiles.find((p) => p.id === 'prof-tse')?.id || profiles[0]?.id,
+    email: '',
+    position: '',
+    capacity: 8,
+    active: true,
+    password: '',
+  };
+  const initial: Draft | undefined = draft?.id
+    ? users.find((user) => user.id === draft.id)
+    : newUser;
+  const dirty =
+    !!draft &&
+    ((
+      [
+        'name',
+        'username',
+        'userId',
+        'email',
+        'position',
+        'profileId',
+        'capacity',
+        'password',
+      ] as const
+    ).some((key) => (draft[key] ?? '') !== (initial?.[key] ?? '')) ||
+      customFields.some(
+        ({ id }) => (draft.profileDetails?.[id] || '') !== (initial?.profileDetails?.[id] || ''),
+      ));
+  function closeFields() {
+    setConfigureFields(false);
+    void load();
+  }
+  function cancelPassword() {
+    setPassword('');
+    setPasswordUser(null);
+  }
+  useLocalBack(
+    configureFields
+      ? closeFields
+      : draft
+        ? () => setDraft(null)
+        : passwordUser
+          ? cancelPassword
+          : undefined,
+    { blocked: busy },
+  );
   if (configureFields)
     return (
       <>
@@ -103,8 +154,7 @@ export default function Users({
               !window.confirm('Discard unsaved profile field changes?')
             )
               return;
-            setConfigureFields(false);
-            void load();
+            closeFields();
           }}
         >
           ← Manage users
@@ -120,18 +170,7 @@ export default function Users({
           <button
             disabled={busy}
             onClick={() => {
-              setDraft({
-                id: '',
-                name: '',
-                username: '',
-                userId: '',
-                profileId: profiles.find((p) => p.id === 'prof-tse')?.id || profiles[0]?.id,
-                email: '',
-                position: '',
-                capacity: 8,
-                active: true,
-                password: '',
-              });
+              setDraft(newUser);
               setError('');
             }}
           >
@@ -154,7 +193,7 @@ export default function Users({
       )}
       {message && <p role="status">{message}</p>}
       {draft ? (
-        <form className="editor" onSubmit={(e) => void save(e)}>
+        <form data-unsaved={dirty || undefined} className="editor" onSubmit={(e) => void save(e)}>
           <h2>{draft.id ? 'Edit user' : 'Create user'}</h2>
           {(['name', 'username', 'userId', 'email', 'position'] as const).map((k) => (
             <label key={k}>
@@ -315,6 +354,7 @@ export default function Users({
       ) : null}
       {passwordUser && (
         <form
+          data-unsaved={!!password || undefined}
           className="editor"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -347,7 +387,7 @@ export default function Users({
             />
           </label>
           <div className="form-actions">
-            <button type="button" onClick={() => setPasswordUser(null)}>
+            <button type="button" onClick={cancelPassword}>
               Cancel
             </button>
             <button className="primary" disabled={busy}>
