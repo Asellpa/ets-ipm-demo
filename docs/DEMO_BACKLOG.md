@@ -44,3 +44,7 @@ Record build/lint, isolated API results, browser navigation/regression evidence 
 The original 18 security checks, the additional 20 controls, object-level access testing and the Security/Login/Data/Threat map/Launch reference areas are consolidated in [SECURITY_REVIEW_PLAN.md](SECURITY_REVIEW_PLAN.md). Priorities describe the review order; retaining the checklist is not a security pass or an implementation change. Conditional AI, webhook, storage and database controls require an applicability check.
 
 [First P0 evidence and session revocation retest](P0_SECURITY_EVIDENCE.md) covers the local JSON demo. See the [follow-up review and remaining checks](SECURITY_REVIEW_RESULTS.md) for PostgreSQL, credentials, authorisation and P1 results. Live verification and business acceptance remain open.
+
+## Readability and maintainability — 25 December 2026
+
+The component/type/helper separation and application formatting/comment pass are documented in [CODE_GUIDE.md](CODE_GUIDE.md). See [REFACTOR_REVIEW.md](REFACTOR_REVIEW.md) for the date-policy inconsistency, remaining dirty-form gap, browser performance and backend modularisation follow-ups. These findings do not change workflow, role or sign-off behaviour; larger functional revamps remain pending.

@@ -10,6 +10,9 @@ export type Contact = {
   revision: number;
 };
 const blank = { name: '', email: '', phone: '', position: '', active: true };
+/**
+ * Edit multiple focal contacts through the client APIs; project references and role access remain server controlled.
+ */
 export default function ClientContacts({
   clientId,
   canManage,

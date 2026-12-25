@@ -5,6 +5,10 @@ data/security-events.jsonl
 playwright-report/
 test-results/
 
+# Rebuild these locally; they are not application source.
+react/dist/
+react/*.tsbuildinfo
+
 data/*.backup-*
 data/*.setup-*
 

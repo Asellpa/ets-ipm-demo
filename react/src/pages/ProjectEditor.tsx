@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { request } from '../api';
+import { type Project } from '../types/api';
 import { compatibleWorkflows, eligibleTypes, type Template } from '../workflow-catalog';
-import { request, type Project } from '../api';
 
 type Field = { key: string; label: string; kind?: 'date' | 'textarea' };
 const fields: Field[] = [
@@ -31,6 +32,9 @@ const pricingFields = [
   { key: 'offerDetails', label: 'Offer details' },
   { key: 'agreementDetails', label: 'Agreement details' },
 ] as const;
+/**
+ * Select a compatible workflow and named project lead, preview its permitted work, then create the versioned instance.
+ */
 export default function ProjectEditor({
   users,
   project,

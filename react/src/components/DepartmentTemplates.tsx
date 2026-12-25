@@ -1,8 +1,9 @@
-import type { WorkflowProfile } from '../pages/WorkflowDesigner';
+import type { DefaultTask, DepartmentTemplate } from '../types/department-templates';
+import type { WorkflowProfile } from '../types/workflow';
 
-type DefaultTask = { title: string; hours: number; roleId: string };
-export type DepartmentTemplate = { name: string; tasks: DefaultTask[] };
-
+/**
+ * Edit recurring workflow department/task definitions. A default role limits eligibility; it does not choose a staff member.
+ */
 export default function DepartmentTemplates({
   value,
   onChange,

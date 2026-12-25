@@ -1,6 +1,7 @@
-import ClientContacts from '../components/ClientContacts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { request, type Project, type Session } from '../api';
+import { request } from '../api';
+import ClientContacts from '../components/ClientContacts';
+import { type Project, type Session } from '../types/api';
 import ProjectPopup from './ProjectPopup';
 type Client = {
   id: string;
@@ -38,6 +39,9 @@ const blank: Draft = {
   notes: '',
   active: true,
 };
+/**
+ * Manage reusable client records and authorised project summaries; linked clients must be archived rather than deleted.
+ */
 export default function Clients({
   data,
   onRefresh,

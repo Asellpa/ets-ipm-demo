@@ -1,100 +1,11 @@
-import {useRef} from 'react';
-export type ObjectField = {
-  permissions?:Record<string,string>;
-  canEdit?:boolean;
-  section?: string;
-  id: string;
-  label: string;
-  type: 'text' | 'textarea' | 'date' | 'number' | 'select' | 'checkbox' | 'user' | 'users';
-  required: boolean;
-  dataGroup?: 'general' | 'commercial';
-  options?: string[];
-  projectField?: string;
-  min?: number;
-};
-const financialLabel=(text:string)=>/\b(budgets?|costs?|pricing|prices?|rom|quotes?|quotations?|negotiations?|offers?|agreements?|purchase orders?|po status|hourly rate|labour rate|labor rate|mh rate)\b/i.test(text);
-const presets: Omit<ObjectField, 'id'>[] = [
-  { label: 'Project name', type: 'text', required: true, projectField: 'title' },
-  { label: 'Start date', type: 'date', required: true, projectField: 'startDate' },
-  { label: 'Scope', type: 'textarea', required: true, projectField: 'scope' },
-  { label: 'Client / department', type: 'text', required: false, projectField: 'client' },
-  { label: 'Expected delivery date', type: 'date', required: false, projectField: 'edd' },
-  { label: 'Owner', type:'text',required:false,projectField:'owner' },
-  { label: 'Aircraft', type: 'text', required: false, projectField: 'aircraft' },
-  { label: 'Registration', type: 'text', required: false, projectField: 'registration' },
-  {
-    label: 'Release type',
-    type: 'select',
-    required: false,
-    projectField: 'releaseType',
-    options: ['EASA', 'GCAA', 'CoC'],
-  },
-  {
-    label: 'Sector',
-    type: 'select',
-    required: false,
-    projectField: 'sector',
-    options: ['21J', '21G', '145'],
-  },
-  { label: 'Required inputs', type: 'textarea', required: false, projectField: 'requiredInputs' },
-  { label: 'Deliverables', type: 'textarea', required: false, projectField: 'deliverables' },
-  { label: 'Object owner', type:'user',required:false },
-  { label: 'Team members', type: 'users', required: true },
-  { label: 'Supervision and responsibilities', type: 'textarea', required: true },
-  { label: 'Estimated hours', type: 'number', required: false, min: 0 },
-  { label: 'Budget estimate', type: 'number', required: false, min: 0, dataGroup: 'commercial' },
-  {
-    label: 'ROM / pricing',
-    type: 'textarea',
-    required: false,
-    dataGroup: 'commercial',
-    projectField: 'rom',
-  },
-  {
-    label: 'PO status',
-    type: 'text',
-    required: false,
-    dataGroup: 'commercial',
-    projectField: 'poStatus',
-  },
-  {
-    label: 'Negotiation notes',
-    type: 'textarea',
-    required: false,
-    dataGroup: 'commercial',
-    projectField: 'negotiationNotes',
-  },
-  {
-    label: 'Offer details',
-    type: 'textarea',
-    required: false,
-    dataGroup: 'commercial',
-    projectField: 'offerDetails',
-  },
-  {
-    label: 'Agreement details',
-    type: 'textarea',
-    required: false,
-    dataGroup: 'commercial',
-    projectField: 'agreementDetails',
-  },
-  { label: 'Remarks', type: 'textarea', required: false, projectField: 'remarks' },
-];
-export function fieldsForNode(node: {
-  fields?: ObjectField[];
-  requiredFields?: string[];
-}): ObjectField[] {
-  return (
-    node.fields ??
-    (node.requiredFields || []).map((label) => ({
-      id: label,
-      label,
-      type: 'textarea',
-      required: true,
-      dataGroup: 'general',
-    }))
-  );
-}
+import { useRef } from 'react';
+import type { ObjectField } from '../types/workflow-fields';
+import { financialLabel, presets } from './workflows/workflow-fields';
+
+/**
+ * Configure typed object fields and optional register mappings.
+ * The server validates schema compatibility and financial restrictions again at save time.
+ */
 export default function WorkflowFieldsEditor({
   name,
   fields,
@@ -107,15 +18,15 @@ export default function WorkflowFieldsEditor({
   onChange: (fields: ObjectField[]) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  function focusField(index:number) {
+  function focusField(index: number) {
     const input = list.current?.children[index]?.querySelector('input');
-    input?.focus({preventScroll:true});
+    input?.focus({ preventScroll: true });
     input?.select();
-    input?.closest('article')?.scrollIntoView({block:'start'});
+    input?.closest('article')?.scrollIntoView({ block: 'start' });
   }
-  function move(from:number,to:number) {
+  function move(from: number, to: number) {
     const next = [...fields];
-    [next[from],next[to]]=[next[to],next[from]];
+    [next[from], next[to]] = [next[to], next[from]];
     onChange(next);
   }
   function update(id: string, change: Partial<ObjectField>) {
@@ -127,7 +38,8 @@ export default function WorkflowFieldsEditor({
         <div>
           <h3>{name} — object form</h3>
           <p className="muted">
-            These fields open blank in new projects. Budget and pricing fields require commercial access.
+            These fields open blank in new projects. Budget and pricing fields require commercial
+            access.
           </p>
         </div>
         <button
@@ -143,7 +55,7 @@ export default function WorkflowFieldsEditor({
                 dataGroup: 'general',
               },
             ]);
-            requestAnimationFrame(()=>focusField(fields.length));
+            requestAnimationFrame(() => focusField(fields.length));
           }}
         >
           + Custom field
@@ -184,12 +96,25 @@ export default function WorkflowFieldsEditor({
           ))}
         </select>
       </label>
-      {fields.length>5 && <label>Jump to field
-        <select value="" onChange={e=>{if(e.target.value)focusField(Number(e.target.value))}}>
-          <option value="">Find a field by name or section…</option>
-          {fields.map((f,i)=><option key={f.id} value={i}>{i+1}. {f.section && f.section+' · '}{f.label}</option>)}
-        </select>
-      </label>}
+      {fields.length > 5 && (
+        <label>
+          Jump to field
+          <select
+            value=""
+            onChange={(e) => {
+              if (e.target.value) focusField(Number(e.target.value));
+            }}
+          >
+            <option value="">Find a field by name or section…</option>
+            {fields.map((f, i) => (
+              <option key={f.id} value={i}>
+                {i + 1}. {f.section && f.section + ' · '}
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="field-builder-layout">
         <div ref={list}>
           {!fields.length && <p>No fields configured. Add standard fields or create your own.</p>}
@@ -202,16 +127,38 @@ export default function WorkflowFieldsEditor({
                     aria-label={'Field label ' + (index + 1)}
                     maxLength={120}
                     value={f.label}
-                    onChange={(e) => update(f.id, { label: e.target.value,...(financialLabel(e.target.value)?{dataGroup:'commercial' as const}:{}) })}
+                    onChange={(e) =>
+                      update(f.id, {
+                        label: e.target.value,
+                        ...(financialLabel(e.target.value)
+                          ? { dataGroup: 'commercial' as const }
+                          : {}),
+                      })
+                    }
                   />
                 </label>
-                <label>Section<input aria-label={'Field section '+(index+1)} value={f.section||''} maxLength={120} onChange={e=>update(f.id,{section:e.target.value,...(financialLabel(e.target.value)?{dataGroup:'commercial' as const}:{})})}/></label>
+                <label>
+                  Section
+                  <input
+                    aria-label={'Field section ' + (index + 1)}
+                    value={f.section || ''}
+                    maxLength={120}
+                    onChange={(e) =>
+                      update(f.id, {
+                        section: e.target.value,
+                        ...(financialLabel(e.target.value)
+                          ? { dataGroup: 'commercial' as const }
+                          : {}),
+                      })
+                    }
+                  />
+                </label>
                 <label>
                   Field type
                   <select
                     aria-label={'Field type ' + (index + 1)}
                     value={f.type}
-                    disabled={f.projectField==='owner'}
+                    disabled={f.projectField === 'owner'}
                     onChange={(e) => {
                       const type = e.target.value as ObjectField['type'];
                       update(f.id, {
@@ -222,20 +169,35 @@ export default function WorkflowFieldsEditor({
                       });
                     }}
                   >
-                    {f.projectField==='owner'?<option value={f.type}>User dropdown (database)</option>:['text', 'textarea', 'date', 'number', 'select', 'checkbox','user','users'].map((type) => (
-                      <option key={type} value={type}>
-                        {
+                    {f.projectField === 'owner' ? (
+                      <option value={f.type}>User dropdown (database)</option>
+                    ) : (
+                      [
+                        'text',
+                        'textarea',
+                        'date',
+                        'number',
+                        'select',
+                        'checkbox',
+                        'user',
+                        'users',
+                      ].map((type) => (
+                        <option key={type} value={type}>
                           {
-                            text: 'Text',
-                            textarea: 'Long text',
-                            date: 'Date',
-                            number: 'Number',
-                            select: 'Choice list',
-                            checkbox: 'Checkbox',user:'Team member (database)',users:'Team members (database)',
-                          }[type]
-                        }
-                      </option>
-                    ))}
+                            {
+                              text: 'Text',
+                              textarea: 'Long text',
+                              date: 'Date',
+                              number: 'Number',
+                              select: 'Choice list',
+                              checkbox: 'Checkbox',
+                              user: 'Team member (database)',
+                              users: 'Team members (database)',
+                            }[type]
+                          }
+                        </option>
+                      ))
+                    )}
                   </select>
                 </label>
                 <label className="field-required">
@@ -248,14 +210,14 @@ export default function WorkflowFieldsEditor({
                   Required
                 </label>
               </div>
-              {f.type === 'select' && f.projectField!=='owner' && (
+              {f.type === 'select' && f.projectField !== 'owner' && (
                 <label>
                   Choices (one per line)
                   <textarea
                     key={f.id + 'options'}
                     aria-label="Choices (one per line)"
                     value={(f.options || []).join('\n')}
-                    onChange={e=>update(f.id,{options:e.target.value.split('\n')})}
+                    onChange={(e) => update(f.id, { options: e.target.value.split('\n') })}
                     onBlur={(e) =>
                       update(f.id, {
                         options: e.target.value
@@ -294,7 +256,7 @@ export default function WorkflowFieldsEditor({
                   type="button"
                   aria-label={'Move field ' + (index + 1) + ' up'}
                   disabled={!index}
-                  onClick={() => move(index,index - 1)}
+                  onClick={() => move(index, index - 1)}
                 >
                   ↑
                 </button>
@@ -302,7 +264,7 @@ export default function WorkflowFieldsEditor({
                   type="button"
                   aria-label={'Move field ' + (index + 1) + ' down'}
                   disabled={index === fields.length - 1}
-                  onClick={() => move(index,index + 1)}
+                  onClick={() => move(index, index + 1)}
                 >
                   ↓
                 </button>
@@ -322,12 +284,20 @@ export default function WorkflowFieldsEditor({
             <label key={f.id}>
               {f.label}
               {f.required ? ' *' : ''}
-              {['user','users'].includes(f.type)?<select disabled multiple={f.type==='users'}><option>Existing active team members</option></select>:f.projectField==='owner'?<select disabled><option>Select an existing active user…</option></select>:f.type === 'textarea' ? (
+              {['user', 'users'].includes(f.type) ? (
+                <select disabled multiple={f.type === 'users'}>
+                  <option>Existing active team members</option>
+                </select>
+              ) : f.projectField === 'owner' ? (
+                <select disabled>
+                  <option>Select an existing active user…</option>
+                </select>
+              ) : f.type === 'textarea' ? (
                 <textarea disabled placeholder="Fill in after project creation" />
               ) : f.type === 'select' ? (
                 <select disabled>
                   <option>Select…</option>
-                  {f.options?.map((option,index) => (
+                  {f.options?.map((option, index) => (
                     <option key={index}>{option}</option>
                   ))}
                 </select>

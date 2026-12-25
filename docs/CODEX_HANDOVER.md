@@ -1,5 +1,7 @@
 # Codex handover — ETS IPM
 
+> Continuation note, 25 December 2026: use [CODE_GUIDE.md](CODE_GUIDE.md) for current component/helper/type paths and [REFACTOR_REVIEW.md](REFACTOR_REVIEW.md) for maintainability findings. Later [security results](SECURITY_REVIEW_RESULTS.md) and [workflow review](WORKFLOW_REVIEW.md) supersede the original unassessed-review status and earlier evidence counts below. The product constraints and held delegated-administration proposal still apply.
+
 Prepared: 17 December 2026 (Asia/Colombo). Owner/contact: Asel; business owner and demo reviewer: Stephan.
 
 ## Start here

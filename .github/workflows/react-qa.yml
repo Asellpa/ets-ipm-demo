@@ -50,6 +50,8 @@ jobs:
           npm audit --prefix react --audit-level=high
       - name: TypeScript and production build
         run: npm --prefix react run build
+      - name: Application source formatting
+        run: npm run format:check
       - name: Verify demo browser headers
         run: node --test react/tests/preview.test.mjs
       - name: ESLint

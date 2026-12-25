@@ -8,6 +8,9 @@ The local demo remains available. The production candidate adds PostgreSQL persi
 
 ## Documentation
 
+- Code navigation and conventions: [code guide](docs/CODE_GUIDE.md).
+- Maintainability findings: [refactor review](docs/REFACTOR_REVIEW.md).
+
 - Codex continuation: [engineering handover](docs/CODEX_HANDOVER.md).
 - Current demo queue: [demo backlog](docs/DEMO_BACKLOG.md).
 - Security assessment [plan](docs/SECURITY_REVIEW_PLAN.md) and [review results](docs/SECURITY_REVIEW_RESULTS.md).

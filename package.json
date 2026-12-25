@@ -4,6 +4,8 @@
   "private": true,
   "description": "ETS departmental project, task, capacity and reporting application",
   "scripts": {
+    "format": "node scripts/source-format.cjs --write",
+    "format:check": "node scripts/source-format.cjs --check",
     "dev": "node server.js",
     "start": "node server.js",
     "test:api": "node --test --test-concurrency=1 tests/*.test.cjs",

@@ -1,38 +1,238 @@
-import AppNavigation from './components/AppNavigation';
-import CapacityWarnings from './components/CapacityWarnings';
-import {useAppearance} from './components/Appearance';
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, request } from './api';
+import { labels, sections, visible } from './app/navigation';
+import type { Page } from './app/navigation.types';
 import AccountMenu from './components/AccountMenu';
-import {isTaskAssignee} from './api';
-import Clients from './pages/Clients';
-import Checklists from './pages/Checklists';
-import{useCallback,useEffect,useState}from'react';
-import{request,ApiError,type Session,type Project,type Task}from './api';
+import AppNavigation from './components/AppNavigation';
+import { EmptyState } from './components/EmptyState';
+import CapacityWarnings from './components/CapacityWarnings';
+import { useAppearance } from './hooks/useAppearance';
 import About from './pages/About';
-import {isOpenTask} from './project-utils';
-import Users from './pages/Users';
-import Reports from './pages/Reports';
-import Team from './pages/Team';
 import Audit from './pages/Audit';
-import Resources from './pages/Resources';
-import Projects from './pages/Projects';
-import Tasks from './pages/Tasks';
-import FeedbackRegister,{FeedbackButton} from './pages/Feedback';
+import Checklists from './pages/Checklists';
+import Clients from './pages/Clients';
+import FeedbackRegister from './pages/Feedback';
+import { FeedbackButton } from './pages/feedback/FeedbackButton';
+import { Login } from './pages/Login';
 import NotificationBell from './pages/Notifications';
-import Roles from './pages/Roles';
+import { Overview } from './pages/Overview';
+import Projects from './pages/Projects';
 import ProjectSettings from './pages/ProjectSettings';
-type Page='clients'|'checklists'|'settings'|'about'|'feedback'|'tasks'|'overview'|'projects'|'mywork'|'resources'|'team'|'reports'|'audit'|'users'|'roles';
-const sections:{title:string;items:{id:Page;label:string;permission?:string}[]}[]=[
-{title:'WORKSPACE',items:[{id:'overview',label:'Overview'},{id:'mywork',label:'My Work'},{id:'checklists',label:'Shift Checklists'},{id:'clients',label:'Clients',permission:'viewClients'},{id:'projects',label:'Project Register'},{id:'tasks',label:'Tasks & Departments'}]},
-{title:'RESOURCES',items:[{id:'resources',label:'Resource Planning',permission:'viewCapacity'},{id:'team',label:'Team'}]},
-{title:'REPORTING',items:[{id:'feedback',label:'Feedback'},{id:'reports',label:'Reports',permission:'viewReports'},{id:'audit',label:'Audit & History',permission:'viewAudit'}]},
-{title:'ADMINISTRATION',items:[{id:'users',label:'Manage Users',permission:'manageUsers'},{id:'roles',label:'Role Management',permission:'manageBusinessRoles'},{id:'settings',label:'Project Settings',permission:'manageSettings'}]},
-{title:'HELP',items:[{id:'about',label:'Help & guides'}]}];
-const labels=Object.fromEntries(sections.flatMap(s=>s.items.map(i=>[i.id,i.label])));
-const visible=(session:Session,p?:string)=>!p||Boolean(session.permissions[p]);
-const isLeaf=(task:Task)=>Number(task.level??3)>=3;
-function Blank({title,description}:{title:string;description:string}){return <div className="empty"><h3>{title}</h3><p>{description}</p></div>}
-function Login({onLogin}:{onLogin:()=>Promise<void>}){const[user,setUser]=useState('');const[id,setId]=useState('');const[password,setPassword]=useState('');const[error,setError]=useState('');const[supportReference,setSupportReference]=useState('');const[busy,setBusy]=useState(false);const[authMode,setAuthMode]=useState('checking');useEffect(()=>{request<{mode:string}>('/auth/config').then(c=>setAuthMode(c.mode)).catch(()=>setAuthMode('local'))},[]);if(authMode==='checking')return <main className="login"><p>Checking sign-in…</p></main>;if(authMode==='proxy')return <main className="login"><section className="login-card"><div className="brand">ETS <span>IPM</span></div><h1>Company sign-in</h1><p>Use your company account. If access is denied, ask your administrator to check your account and email mapping.</p><a className="button" href="/oauth2/start?rd=%2F">Continue with company account</a></section></main>;return <main className="login"><form className="login-card" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setSupportReference('');try{await request('/login',{method:'POST',body:JSON.stringify({user,id,password})});await onLogin()}catch(err){setError((err as Error).message);setSupportReference(err instanceof ApiError?err.requestId||'':'')}finally{setBusy(false)}}}><div className="brand">ETS <span>IPM</span></div><h1>Welcome back</h1><p>Sign in to your project workspace.</p><label>Username<input required value={user} onChange={e=>setUser(e.target.value)}/></label><label>User ID<input required value={id} onChange={e=>setId(e.target.value)}/></label><label>Password<input required type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="error">{error}</p>}{supportReference&&<p className="field-help">Support reference: {supportReference}</p>}<button disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form></main>}
+import Reports from './pages/Reports';
+import Resources from './pages/Resources';
+import Roles from './pages/Roles';
+import Tasks from './pages/Tasks';
+import Team from './pages/Team';
+import Users from './pages/Users';
+import { type Session } from './types/api';
 
-function Overview({data}:{data:Session}){const leaf=data.tasks.filter(isLeaf);const stats=[['Projects',data.projects.length],['Open Tasks',leaf.filter(isOpenTask).length],['Completed Tasks',leaf.filter(t=>t.status==='Completed').length],['Assigned to Me',leaf.filter(t=>isTaskAssignee(t,data)).length]];return <><div className="stats">{stats.map(([label,value])=><div className="stat" key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><div className="panel"><h2>Active tasks and escalation flags</h2>{leaf.filter(isOpenTask).map(t=><p key={t.id}>{t.wbs} · {t.title} · {t.status} {t.flag&&<span className="flag">{t.flag}</span>}</p>)}</div><div className="panel"><h2>Project portfolio</h2>{data.projects.length?data.projects.slice(0,8).map((p:Project)=><p key={p.id}>{p.wbs} · {p.title}</p>):<Blank title="No projects yet" description="Your workspace is ready for its first project."/ >}</div></>}
-export default function App(){const[data,setData]=useState<Session|null>(null);const[page,setPage]=useState<Page>('overview');const[loading,setLoading]=useState(true);const[error,setError]=useState('');const refresh=useCallback(async()=>{const next=await request<Session>('/bootstrap');setData(previous=>previous===next||JSON.stringify(previous)===JSON.stringify(next)?previous:next)},[]);useEffect(()=>{refresh().catch(()=>setData(null)).finally(()=>setLoading(false))},[refresh]);useAppearance(data?.preferences?.appearance||'system');const signedIn=Boolean(data);useEffect(()=>{if(!signedIn)return;let active=true;const timer=window.setInterval(()=>{if(document.hidden)return;const modal=document.querySelector('.project-popup[open]');const editing=modal?.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select');request<Session>('/bootstrap').then(next=>{if(active)setData(previous=>editing&&previous?.profile===next.profile&&JSON.stringify(previous.permissions)===JSON.stringify(next.permissions)?previous:previous===next||JSON.stringify(previous)===JSON.stringify(next)?previous:next)}).catch(err=>{if(active&&err instanceof ApiError&&err.status===401){setData(null);setPage('overview')}})},3000);return()=>{active=false;window.clearInterval(timer)}},[signedIn]);async function logout(){try{if(data?.authMode==='proxy'){window.location.assign('/oauth2/sign_out?rd=%2F');return;}await request('/logout',{method:'POST',body:'{}'})}finally{setData(null);setPage('overview')}}if(loading)return <div className="loading">Loading ETS IPM…</div>;if(!data)return <Login onLogin={refresh}/>;const selected=sections.flatMap(s=>s.items).find(i=>i.id===page);const safePage=selected&&visible(data,selected.permission)?page:'overview';return <div className="shell" key={data.userId+':'+data.profile+':'+JSON.stringify(data.permissions)}><AppNavigation sections={sections.map(section=>({...section,items:section.items.filter(item=>visible(data,item.permission))}))} currentPage={safePage} onNavigate={next=>{if(document.querySelector('[data-unsaved=true]')&&!window.confirm('Discard unsaved changes before leaving this page?'))return false;setPage(next);setError('');return true}}/><main className="main" id="main-content" tabIndex={-1}><header><div><small>Integrated Project Management</small><h1 id="page-heading" tabIndex={-1}>{labels[safePage]}</h1></div><div className="identity"><FeedbackButton page={labels[safePage]}/><NotificationBell data={data} onRefresh={refresh}/><AccountMenu data={data} onRefresh={refresh} onSignOut={logout}/></div></header>{error&&<p role="alert" className="error">{error}</p>}<section className="content">{['tasks','audit','reports'].includes(safePage)&&<div className="permission-note" aria-label="Under construction"><strong>Under construction</strong><p>This area is being redesigned. Existing tools remain available for demo testing.</p></div>}{safePage==='overview'?<Overview data={data}/>:safePage==='clients'?<Clients data={data} onRefresh={refresh}/>:safePage==='checklists'?<><CapacityWarnings embedded/><Checklists key={data.userId+':'+data.profile+':'+Boolean(data.permissions.manageChecklists)+':'+Boolean(data.permissions.reviewChecklists)}/></>:safePage==='projects'?<Projects data={data} onRefresh={refresh} onConfigure={data.permissions.manageSettings?()=>setPage('settings'):undefined}/>:safePage==='mywork'?<div className="my-work-layout"><div className="my-work-tasks"><Tasks key="mywork" data={data} onRefresh={refresh} onlyMine/></div><aside className="my-work-checklists" aria-label="My daily checklists"><CapacityWarnings embedded/><Checklists key={data.userId+':'+data.profile+':'+Boolean(data.permissions.manageChecklists)+':'+Boolean(data.permissions.reviewChecklists)} embedded onOpen={()=>{if(document.querySelector('[data-unsaved=true]')&&!window.confirm('Discard unsaved changes before opening checklists?'))return;setPage('checklists')}}/></aside></div>:safePage==='tasks'?<Tasks key="alltasks" data={data} onRefresh={refresh}/>:safePage==='users'?<Users data={data} onRefresh={refresh}/>:safePage==='roles'?<Roles/>:safePage==='settings'?<ProjectSettings/>:safePage==='about'?<About/>:safePage==='feedback'?<FeedbackRegister/>:safePage==='reports'?<Reports data={data} onRefresh={refresh}/>:safePage==='team'?<Team data={data} onRefresh={refresh}/>:safePage==='audit'?<Audit data={data}/>:safePage==='resources'?<Resources data={data} onRefresh={refresh}/>:<div className="panel"><Blank title="Migration in progress" description="This area is unavailable. Contact your administrator if you need access."/></div>}</section></main></div>}
-
+/**
+ * Assemble the signed-in shell from the role-filtered bootstrap response.
+ * UI visibility is a convenience; every protected operation is authorised again by the API.
+ */
+export default function App() {
+  const [data, setData] = useState<Session | null>(null);
+  const [page, setPage] = useState<Page>('overview');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const refresh = useCallback(async () => {
+    const next = await request<Session>('/bootstrap');
+    setData((previous) =>
+      previous === next || JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
+    );
+  }, []);
+  useEffect(() => {
+    refresh()
+      .catch(() => setData(null))
+      .finally(() => setLoading(false));
+  }, [refresh]);
+  useAppearance(data?.preferences?.appearance || 'system');
+  const signedIn = Boolean(data);
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    // Preserve a focused project draft during polling, but apply role changes and session revocation.
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      const modal = document.querySelector('.project-popup[open]');
+      const editing =
+        modal?.contains(document.activeElement) &&
+        document.activeElement?.matches('input,textarea,select');
+      request<Session>('/bootstrap')
+        .then((next) => {
+          if (active)
+            setData((previous) =>
+              editing &&
+              previous?.profile === next.profile &&
+              JSON.stringify(previous.permissions) === JSON.stringify(next.permissions)
+                ? previous
+                : previous === next || JSON.stringify(previous) === JSON.stringify(next)
+                  ? previous
+                  : next,
+            );
+        })
+        .catch((err) => {
+          if (active && err instanceof ApiError && err.status === 401) {
+            setData(null);
+            setPage('overview');
+          }
+        });
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [signedIn]);
+  async function logout() {
+    try {
+      if (data?.authMode === 'proxy') {
+        window.location.assign('/oauth2/sign_out?rd=%2F');
+        return;
+      }
+      await request('/logout', { method: 'POST', body: '{}' });
+    } finally {
+      setData(null);
+      setPage('overview');
+    }
+  }
+  if (loading) return <div className="loading">Loading ETS IPM…</div>;
+  if (!data) return <Login onLogin={refresh} />;
+  const selected = sections.flatMap((s) => s.items).find((i) => i.id === page);
+  const safePage = selected && visible(data, selected.permission) ? page : 'overview';
+  return (
+    <div
+      className="shell"
+      key={data.userId + ':' + data.profile + ':' + JSON.stringify(data.permissions)}
+    >
+      <AppNavigation
+        sections={sections.map((section) => ({
+          ...section,
+          items: section.items.filter((item) => visible(data, item.permission)),
+        }))}
+        currentPage={safePage}
+        onNavigate={(next) => {
+          if (
+            document.querySelector('[data-unsaved=true]') &&
+            !window.confirm('Discard unsaved changes before leaving this page?')
+          )
+            return false;
+          setPage(next);
+          setError('');
+          return true;
+        }}
+      />
+      <main className="main" id="main-content" tabIndex={-1}>
+        <header>
+          <div>
+            <small>Integrated Project Management</small>
+            <h1 id="page-heading" tabIndex={-1}>
+              {labels[safePage]}
+            </h1>
+          </div>
+          <div className="identity">
+            <FeedbackButton page={labels[safePage]} />
+            <NotificationBell data={data} onRefresh={refresh} />
+            <AccountMenu data={data} onRefresh={refresh} onSignOut={logout} />
+          </div>
+        </header>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <section className="content">
+          {['tasks', 'audit', 'reports'].includes(safePage) && (
+            <div className="permission-note" aria-label="Under construction">
+              <strong>Under construction</strong>
+              <p>
+                This area is being redesigned. Existing tools remain available for demo testing.
+              </p>
+            </div>
+          )}
+          {safePage === 'overview' ? (
+            <Overview data={data} />
+          ) : safePage === 'clients' ? (
+            <Clients data={data} onRefresh={refresh} />
+          ) : safePage === 'checklists' ? (
+            <>
+              <CapacityWarnings embedded />
+              <Checklists
+                key={
+                  data.userId +
+                  ':' +
+                  data.profile +
+                  ':' +
+                  Boolean(data.permissions.manageChecklists) +
+                  ':' +
+                  Boolean(data.permissions.reviewChecklists)
+                }
+              />
+            </>
+          ) : safePage === 'projects' ? (
+            <Projects
+              data={data}
+              onRefresh={refresh}
+              onConfigure={data.permissions.manageSettings ? () => setPage('settings') : undefined}
+            />
+          ) : safePage === 'mywork' ? (
+            <div className="my-work-layout">
+              <div className="my-work-tasks">
+                <Tasks key="mywork" data={data} onRefresh={refresh} onlyMine />
+              </div>
+              <aside className="my-work-checklists" aria-label="My daily checklists">
+                <CapacityWarnings embedded />
+                <Checklists
+                  key={
+                    data.userId +
+                    ':' +
+                    data.profile +
+                    ':' +
+                    Boolean(data.permissions.manageChecklists) +
+                    ':' +
+                    Boolean(data.permissions.reviewChecklists)
+                  }
+                  embedded
+                  onOpen={() => {
+                    if (
+                      document.querySelector('[data-unsaved=true]') &&
+                      !window.confirm('Discard unsaved changes before opening checklists?')
+                    )
+                      return;
+                    setPage('checklists');
+                  }}
+                />
+              </aside>
+            </div>
+          ) : safePage === 'tasks' ? (
+            <Tasks key="alltasks" data={data} onRefresh={refresh} />
+          ) : safePage === 'users' ? (
+            <Users data={data} onRefresh={refresh} />
+          ) : safePage === 'roles' ? (
+            <Roles />
+          ) : safePage === 'settings' ? (
+            <ProjectSettings />
+          ) : safePage === 'about' ? (
+            <About />
+          ) : safePage === 'feedback' ? (
+            <FeedbackRegister />
+          ) : safePage === 'reports' ? (
+            <Reports data={data} onRefresh={refresh} />
+          ) : safePage === 'team' ? (
+            <Team data={data} onRefresh={refresh} />
+          ) : safePage === 'audit' ? (
+            <Audit data={data} />
+          ) : safePage === 'resources' ? (
+            <Resources data={data} onRefresh={refresh} />
+          ) : (
+            <div className="panel">
+              <EmptyState
+                title="Migration in progress"
+                description="This area is unavailable. Contact your administrator if you need access."
+              />
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
