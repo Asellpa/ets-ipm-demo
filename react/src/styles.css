@@ -3930,3 +3930,69 @@ select.tone-select:disabled {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Fit the default register columns on a laptop; extra configured columns still scroll. */
+@media (min-width: 1200px) {
+  .project-register-scroll {
+    margin-inline: -16px;
+    padding-inline: 8px;
+  }
+  .project-register-scroll table {
+    min-width: 0;
+  }
+  .project-register-scroll th,
+  .project-register-scroll td {
+    padding-inline: 2px;
+  }
+  .project-register-scroll td :is(input, select) {
+    width: 100%;
+    max-width: none;
+    padding: 7px 2px 7px 5px !important;
+  }
+  .project-register-scroll input {
+    min-width: 80px;
+  }
+  .project-register-scroll select {
+    min-width: 98px;
+  }
+  .project-register-scroll .register-owner select {
+    min-width: 90px;
+  }
+  .project-register-scroll .register-priority select {
+    min-width: 82px;
+  }
+  .project-register-scroll .register-status select {
+    min-width: 106px;
+  }
+  .project-register-scroll input[type='date'] {
+    width: 114px;
+    min-width: 114px;
+  }
+  .project-register-scroll .register-wbs {
+    min-width: 48px;
+    overflow-wrap: anywhere;
+  }
+  .project-register-scroll .project-title-link {
+    min-width: 96px;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    padding: 0 !important;
+    text-align: left;
+  }
+  .project-register-scroll .task-progress {
+    min-width: 84px;
+  }
+  .project-register-scroll .task-progress > div {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .project-register-scroll td:last-child:has(> button) {
+    white-space: normal;
+  }
+  .project-register-scroll td:last-child > button {
+    width: 100%;
+    min-width: 76px;
+    margin: 2px 0 !important;
+    padding-inline: 4px !important;
+    white-space: nowrap;
+  }
+}

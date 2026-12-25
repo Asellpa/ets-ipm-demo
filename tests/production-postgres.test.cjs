@@ -39,6 +39,21 @@ test('PostgreSQL migration, rollback, unique/FK constraints, concurrent writes a
  await store.close();store=Pg.create();const reloaded=Security.create({dataDir:'/unused',version:'pg-security-reload',store});assert.equal((await reloaded.list(new URLSearchParams())).events[0].id,listed.events[0].id);
  }finally{if(store)await store.close();if(other)await other.close();await pool.end();if(old===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=old;}
 });
+test('one new event does not rewrite stored history, and record order survives every kind of change',{skip:!url},async()=>{
+ const old=process.env.DATABASE_URL;process.env.DATABASE_URL=url;const pool=Pg.pool();let store;
+ try{
+  await pool.query('TRUNCATE ipm_tasks,ipm_workflows,ipm_projects,ipm_users,ipm_profiles,ipm_collections,ipm_meta CASCADE');
+  await pool.query('BEGIN');await Pg.save(pool,{profiles:[],users:[],projects:[],tasks:[],projectWorkflows:{},audit:Array.from({length:500},(_,i)=>({id:'a'+i,text:'Event '+i}))});await pool.query('COMMIT');
+  store=Pg.create();const change=edit=>store.run({_pendingResponse:{code:200}},()=>{edit(store.read().audit);store.write(store.read());});
+  await change(audit=>audit.unshift({id:'new',text:'One new event'}));
+  const written=await pool.query("SELECT count(*)::int AS n FROM ipm_collections WHERE kind='audit' AND xmin=(SELECT xmin FROM ipm_collections WHERE kind='audit' AND id='new')");
+  assert.equal(written.rows[0].n,1);
+  let expected=(await Pg.load(pool)).audit;assert.equal(expected[0].id,'new');
+  for(const edit of [a=>a.push({id:'last'}),a=>a.splice(10,1),a=>a.splice(20,0,{id:'middle-1'},{id:'middle-2'},{id:'middle-3'}),a=>a.reverse(),a=>a.unshift(a.pop()),a=>a.unshift({id:'first'})]){
+   edit(expected);await change(edit);assert.deepEqual((await Pg.load(pool)).audit,expected);
+  }
+ }finally{if(store)await store.close();await pool.end();if(old===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=old;}
+});
 test('PostgreSQL-backed API persists authorised writes and revokes local sessions across server restart',{skip:!url},async()=>{
  const old=process.env.DATABASE_URL;process.env.DATABASE_URL=url;const pool=Pg.pool(),temp=fs.mkdtempSync(path.join(os.tmpdir(),'ipm-pg-api-'));let child;
  const seed=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/legacy-seed.json'))),crypto=require('node:crypto');

@@ -31,6 +31,7 @@ const tokenKey = (token) => crypto.createHash('sha256').update(String(token)).di
 const RequestSecurity = require('./request-security');
 const Records = require('./record-validation');
 const Assignment = require('./assignment-policy');
+const TrackerImport = require('./tracker-import');
 const SERVER_VERSION =
   process.env.APP_VERSION ||
   (() => {
@@ -290,6 +291,36 @@ function applyAccountStatus(target, patch) {
   if (!target.active) revokeUserSessions(target.id);
 }
 /**
+ * Ask project leads to reassign the open work of someone who has just lost access.
+ * Falls back to the acting administrator when a project has no active lead who can see it.
+ */
+function notifyOpenWork(db, target, actor) {
+  const open = db.tasks.filter(
+    (t) =>
+      Number(t.level || 3) >= 3 &&
+      Assignment.owns(db, t, target) &&
+      !['Completed', ...Records.excludedTaskStatuses].includes(t.status),
+  );
+  const counts = new Map();
+  for (const t of open) counts.set(t.projectId, (counts.get(t.projectId) || 0) + 1);
+  for (const [pid, count] of counts) {
+    const p = project(db, pid),
+      leads = db.users.filter(
+        (u) =>
+          p &&
+          u.active &&
+          [p.managerId, p.supervisorId].includes(u.id) &&
+          canReadTask({}, perms(db, u), p, db, u),
+      );
+    notify(
+      db,
+      `${target.name} no longer has access. Reassign ${count} open ${count === 1 ? 'task' : 'tasks'} in project ${p?.wbs || pid}`,
+      (leads.length ? leads : [actor]).map((u) => ({ userId: u.id })),
+    );
+  }
+  return open.length;
+}
+/**
  * Expire local sessions by absolute/idle age and record activity only for a still-valid session.
  */
 function sessionOf(req) {
@@ -467,10 +498,40 @@ function planningDateError(start, end, endLabel = 'Due date') {
   if (start && end && end < start) return `${endLabel} cannot precede start date`;
   return '';
 }
+const PROJECT_TEXT_FIELDS = [
+  ...Register.fields.filter((f) => !f.computed).map((f) => f.key),
+  'managerId',
+  'supervisorId',
+  'sector',
+  'requiredInputs',
+  'deliverables',
+  'projectManager',
+  'internalClient',
+  'projectTimeline',
+  'requestDate',
+  'completionDate',
+  'taskClassification',
+  'department',
+  'workshareStatus',
+  'negotiationNotes',
+  'offerDetails',
+  'agreementDetails',
+];
 function projectDateError(p) {
   return planningDateError(p.startDate, p.edd, 'Expected delivery date');
 }
 function taskError(t) {
+  const textError = Records.textError(t, [
+    'title',
+    'department',
+    'assignee',
+    'priority',
+    'dependency',
+    'action',
+    'remarks',
+    'flagReason',
+  ]);
+  if (textError) return textError;
   if (Records.statusError(t.status)) return Records.statusError(t.status);
   if (!String(t.title || '').trim()) return 'Task title is required';
   if (![t.mhActual, t.mhEstimate].every((n) => Number.isFinite(Number(n)) && Number(n) >= 0))
@@ -571,9 +632,24 @@ function ownerError(db, value, current) {
 function accountInputError(db, patch, uid) {
   if (Object.hasOwn(patch, 'active') && typeof patch.active !== 'boolean')
     return 'Active must be a boolean';
-  if (process.env.AUTH_MODE !== 'proxy') return '';
   const previous = db.users.find((u) => u.id === uid) || {},
     next = { ...previous, ...patch };
+  if (Object.hasOwn(patch, 'name') && !String(patch.name ?? '').trim()) return 'Name is required';
+  if (
+    !uid &&
+    ![undefined, null, ''].includes(patch.capacity) &&
+    !(Number(patch.capacity) > 0 && Number(patch.capacity) <= 24) &&
+    !(Number(patch.capacity) === 0 && !isResource(patch))
+  )
+    return 'Daily capacity must be greater than zero and at most 24';
+  const newEmail = String(patch.email ?? '').trim();
+  if (
+    newEmail &&
+    newEmail !== String(previous.email || '').trim() &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)
+  )
+    return 'Enter a valid email address';
+  if (process.env.AUTH_MODE !== 'proxy') return '';
   if (next.active === false) return '';
   const email = String(next.email || '')
     .trim()
@@ -1718,6 +1794,7 @@ async function handle(req, res) {
         if (Object.hasOwn(b, k)) target[k] = String(b[k]).trim();
       if (Object.hasOwn(b, 'capacity')) target.capacity = Number(b.capacity);
       applyAccountStatus(target, b);
+      const openTasks = before.active && !target.active ? notifyOpenWork(db, target, user) : 0;
       if (b.profileDetails !== undefined)
         target.profileDetails = { ...target.profileDetails, ...b.profileDetails };
       Assignment.renamed(db, target);
@@ -1739,7 +1816,7 @@ async function handle(req, res) {
           changes,
         });
       write(db);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, openTasks });
     }
     if (req.method === 'POST' && /^\/api\/admin\/users\/[^/]+\/password$/.test(u.pathname)) {
       if (process.env.AUTH_MODE === 'proxy')
@@ -1786,6 +1863,7 @@ async function handle(req, res) {
         activeAdminCount(db) <= 1
       )
         return send(res, 400, { error: 'At least one active administrator must remain' });
+      const openTasks = target.active ? notifyOpenWork(db, target, user) : 0;
       target.active = false;
       target.offboardedAt = now();
       target.offboardedBy = user.name;
@@ -1800,7 +1878,7 @@ async function handle(req, res) {
         ],
       });
       write(db);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, openTasks });
     }
 
     if (req.method === 'GET' && u.pathname === '/api/admin/profiles') {
@@ -1972,6 +2050,10 @@ async function handle(req, res) {
         return send(res, 403, { error: 'Create Commercial permission required' });
       if (type === 'internal_eer' && !ps.createEER)
         return send(res, 403, { error: 'Create EER permission required' });
+      if (typeof b.title === 'string') b.title = b.title.trim();
+      if (!b.title) delete b.title;
+      const recordError = Records.textError(b, PROJECT_TEXT_FIELDS) || Records.projectError(b);
+      if (recordError) return send(res, 422, { error: recordError });
       const ownerValidation = ownerError(db, b.owner);
       if (ownerValidation) return send(res, 422, { error: ownerValidation });
       if (b.status !== undefined && Records.statusError(b.status, 'project'))
@@ -2135,6 +2217,9 @@ async function handle(req, res) {
         return send(res, 403, {
           error: 'Commercial fields and handover require management permission',
         });
+      const recordError =
+        Records.textError(b, PROJECT_TEXT_FIELDS) || Records.projectError(b, before);
+      if (recordError) return send(res, 422, { error: recordError });
       const fields = [
         'managerId',
         'supervisorId',
@@ -2589,6 +2674,7 @@ async function handle(req, res) {
       if (validation) return send(res, 422, { error: validation });
       if (
         candidate.assignee !== 'Unassigned' &&
+        candidate.assigneeId !== before.assigneeId &&
         !db.users.some((u) => u.active && isResource(u) && u.name === candidate.assignee)
       )
         return send(res, 422, { error: 'Assignee must be an active team member' });
@@ -2931,6 +3017,11 @@ async function handle(req, res) {
         return send(res, 403, { error: 'Task access required' });
       if (db.tasks.some((x) => x.projectId === t.projectId && x.parentWbs === t.wbs))
         return send(res, 409, { error: 'Delete child tasks before deleting a work package' });
+      if (Number(t.mhActual) > 0 || TaskPolicy.hasHours(t))
+        return send(res, 409, {
+          error:
+            'This task has recorded hours and cannot be deleted. Set its status to Not Required or Lost/Cancelled instead.',
+        });
       db.tasks = db.tasks.filter((x) => x.id !== tid);
       db.comments = db.comments.filter((c) => c.taskId !== tid);
       audit(db, user, `Deleted task ${t.wbs}`, {
@@ -3051,6 +3142,8 @@ async function handle(req, res) {
       if (!ps.manageLeave) return send(res, 403, { error: 'Manage Leave permission required' });
       const b = await body(req);
       if (!b.user || !b.date) return send(res, 400, { error: 'User and date are required' });
+      const leaveText = Records.textError(b, ['type', 'note']);
+      if (leaveText) return send(res, 422, { error: leaveText });
       const target = b.userId
         ? db.users.find((u) => u.id === b.userId)
         : db.users.filter((u) => u.name === b.user).length === 1
@@ -3149,6 +3242,7 @@ async function handle(req, res) {
         if (Object.hasOwn(b, k)) target[k] = String(b[k]).trim();
       if (Object.hasOwn(b, 'capacity')) target.capacity = Number(b.capacity);
       applyAccountStatus(target, b);
+      const openTasks = before.active && !target.active ? notifyOpenWork(db, target, user) : 0;
       Assignment.renamed(db, target);
       const changes = diff(before, target, ['name', 'email', 'position', 'capacity', 'active']);
       if (changes.length)
@@ -3158,7 +3252,7 @@ async function handle(req, res) {
           changes,
         });
       write(db);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, openTasks });
     }
     if (req.method === 'DELETE' && /^\/api\/users\/[^/]+$/.test(u.pathname)) {
       if (!ps.manageTeam) return send(res, 403, { error: 'Manage Team permission required' });
@@ -3171,6 +3265,7 @@ async function handle(req, res) {
         return send(res, 403, { error: 'You cannot manage an account with access above your own' });
       if (isSystemAdmin(target) && db.users.filter((x) => x.active && isSystemAdmin(x)).length <= 1)
         return send(res, 400, { error: 'At least one active System Administrator must remain' });
+      const openTasks = target.active ? notifyOpenWork(db, target, user) : 0;
       target.active = false;
       revokeUserSessions(uid);
       audit(db, user, `Deactivated team member ${target.name}`, {
@@ -3178,22 +3273,25 @@ async function handle(req, res) {
         entityId: uid,
       });
       write(db);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, openTasks });
     }
 
     if (req.method === 'POST' && u.pathname === '/api/import') {
       if (!ps.importData) return send(res, 403, { error: 'Import permission required' });
-      if (!ps.createCommercial || !ps.createTasks)
+      if (!(ps.createCommercial || ps.createEER) || !ps.createTasks)
         return send(res, 403, {
-          error: 'Commercial creation and task permissions required for tracker import',
+          error: 'Project creation and task permissions required for tracker import',
         });
       const b = await body(req);
       const rows = Array.isArray(b.rows) ? b.rows : [];
       if (!rows.length) return send(res, 400, { error: 'No rows supplied' });
       if (rows.length > 10000) return send(res, 422, { error: 'Import limit is 10000 rows' });
+      const rowNumbers = new Map(rows.map((row, i) => [row, i + 2]));
       const knownRoots = new Set(db.projects.map((p) => String(p.wbs)));
       const incoming = new Set();
       for (const [i, row] of rows.entries()) {
+        if (!row || typeof row !== 'object' || Array.isArray(row))
+          return send(res, 422, { error: 'Unreadable data on row ' + (i + 2) });
         const wbs = String(row.WBS ?? row.wbs ?? '').trim(),
           level = Number(row.Level ?? row.level ?? 0);
         if (!wbs || ![1, 2, 3].includes(level) || incoming.has(wbs))
@@ -3209,6 +3307,8 @@ async function handle(req, res) {
         if (Number(row.Level ?? row.level) > 1 && !knownRoots.has(wbs.split('.')[0]))
           return send(res, 422, { error: 'Unknown project WBS on row ' + (i + 2) });
       }
+      const importError = TrackerImport.error(db, rows, ps);
+      if (importError) return send(res, importError.status, { error: importError.error });
       for (const [i, row] of rows.entries()) {
         const level = Number(row.Level ?? row.level);
         const dateError = planningDateError(
@@ -3220,7 +3320,7 @@ async function handle(req, res) {
       }
       for (const [i, row] of rows.entries()) {
         const error = Records.statusError(
-          String(row.Status ?? (Number(row.Level ?? row.level) === 1 ? 'RFQ' : 'To Do')),
+          TrackerImport.status(row),
           Number(row.Level ?? row.level) === 1 ? 'project' : 'task',
         );
         if (error) return send(res, 422, { error: error + ' on row ' + (i + 2) });
@@ -3229,7 +3329,7 @@ async function handle(req, res) {
         for (const [i, row] of rows.entries()) {
           if (Number(row.Level ?? row.level) !== 3) continue;
           const actual = Number(row['Actual MH'] ?? row.mhActual ?? 0),
-            complete = String(row.Status || 'To Do') === 'Completed';
+            complete = TrackerImport.status(row) === 'Completed';
           if (
             actual > 0 &&
             (!validDate(row['Work Date']) ||
@@ -3271,25 +3371,30 @@ async function handle(req, res) {
             createdProjects.set(wbs, existing);
             continue;
           }
+          const type = TrackerImport.projectType(row);
           const p = {
             id: id('p'),
             wbs,
-            type: 'commercial',
-            client: String(row.CLIENT ?? row.Client ?? ''),
-            title: String(row.Project ?? row.project ?? row.Details ?? 'Imported project'),
+            type,
+            client: TrackerImport.text(
+              row,
+              ['CLIENT', 'Client'],
+              type === 'commercial' ? '' : 'Internal',
+            ),
+            title: TrackerImport.text(row, ['Project', 'project', 'Details'], 'Imported project'),
             aircraft: String(row.Aircraft ?? ''),
             registration: String(row['A/C Reg'] ?? ''),
             releaseType: String(row['MRO Release'] ?? ''),
             sector: String(row['ETS Sub-Dept'] ?? ''),
             owner: String(row.Owner ?? ''),
-            priority: String(row.Priority ?? 'Normal'),
-            stage: String(row.Stage ?? row.Status ?? 'RFQ'),
-            status: String(row.Status ?? 'RFQ'),
+            priority: TrackerImport.text(row, ['Priority'], 'Normal'),
+            stage: TrackerImport.text(row, ['Stage'], TrackerImport.status(row)),
+            status: TrackerImport.status(row),
             scope: String(row['DOA Scope'] ?? ''),
             edd: String(row['Expected Delivery Date'] ?? ''),
             startDate: String(row['Start Date'] ?? new Date().toISOString().slice(0, 10)),
             remarks: String(row.Remarks ?? ''),
-            pricing: {},
+            pricing: type === 'commercial' ? {} : undefined,
           };
           db.projects.push(p);
           createdProjects.set(wbs, p);
@@ -3305,11 +3410,11 @@ async function handle(req, res) {
             wbs,
             parentWbs: wbs.split('.').slice(0, -1).join('.'),
             level,
-            title: String(row.Details ?? row.Task ?? row.Project ?? 'Imported task'),
-            department: String(row['ETS Sub-Dept'] ?? row.Department ?? 'Engineering'),
-            assignee: String(row.Owner ?? row.Assignee ?? 'Unassigned'),
-            priority: String(row.Priority ?? 'Normal'),
-            status: String(row.Status ?? 'To Do'),
+            title: TrackerImport.text(row, ['Details', 'Task', 'Project'], 'Imported task'),
+            department: TrackerImport.text(row, ['ETS Sub-Dept', 'Department'], 'Engineering'),
+            assignee: TrackerImport.text(row, ['Owner', 'Assignee'], 'Unassigned'),
+            priority: TrackerImport.text(row, ['Priority'], 'Normal'),
+            status: TrackerImport.status(row),
             mhEstimate: Number(row['MH Estimations'] ?? row.mhEstimate ?? 0),
             mhActual: Number(row['Actual MH'] ?? row.mhActual ?? 0),
             startDate: String(row['Start Date'] ?? new Date().toISOString().slice(0, 10)),
@@ -3326,7 +3431,10 @@ async function handle(req, res) {
                 error: 'Project visibility and engineering access required for imports',
               });
             const assignmentError = Assignment.assign(db, t);
-            if (assignmentError) return send(res, 422, { error: assignmentError });
+            if (assignmentError)
+              return send(res, 422, {
+                error: assignmentError + ' on row ' + rowNumbers.get(row),
+              });
             if (t.mhActual > 0) {
               if (!TaskPolicy.canApprove(p, user, ps))
                 return send(res, 403, {
