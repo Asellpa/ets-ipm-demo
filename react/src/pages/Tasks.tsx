@@ -5,6 +5,7 @@ import TimeLog from '../components/TimeLog';
 import { ToneBadge } from '../components/ToneBadge';
 import ToneSelect from '../components/ToneSelect';
 import { canRecordTaskTime, isTaskAssignee, sessionUser } from '../lib/task-access';
+import { localToday } from '../calendar';
 import { isOpenTask, progress, taskStatuses } from '../project-utils';
 import { type Session, type Task } from '../types/api';
 import DepartmentDialog from './DepartmentDialog';
@@ -49,6 +50,7 @@ export default function Tasks({
   const [parentWbs, setParentWbs] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [departmentDialog, setDepartmentDialog] = useState(false);
   const [removing, setRemoving] = useState<Task | null>(null);
   const [workPackage, setWorkPackage] = useState(false);
@@ -66,13 +68,16 @@ export default function Tasks({
   const project = data.projects.find((p) => p.id === selectedProjectId);
   const editingId = editing?.id;
   const editingNodeId = editing?.workflowNodeId;
+  // My Work spans projects, so an existing task supplies its own project.
+  const editorProjectId = editing?.projectId || selectedProjectId;
+  const timeRequired = data.settings.taskCompletionRequiresTime !== false;
   const editorOpen = editing !== undefined;
   useEffect(() => {
     if (!editorOpen) return;
     let active = true;
     setFlowReady(false);
     request<{ workflow: { nodes: typeof workflowNodes } | null }>(
-      '/projects/' + selectedProjectId + '/workflow',
+      '/projects/' + editorProjectId + '/workflow',
     )
       .then((r) => {
         if (!active) return;
@@ -93,7 +98,23 @@ export default function Tasks({
     return () => {
       active = false;
     };
-  }, [selectedProjectId, editingId, editingNodeId, editorOpen]);
+  }, [editorProjectId, editingId, editingNodeId, editorOpen]);
+  // A save already under way must not prompt as if the edits were abandoned.
+  const unsaved =
+    !saving &&
+    editorOpen &&
+    (title !== (editing?.title || '') ||
+      assignee !== (editing?.assignee || 'Unassigned') ||
+      status !== (editing?.status || 'To Do') ||
+      estimate !== Number(editing?.mhEstimate || 0) ||
+      actual !== Number(editing?.mhActual || 0) ||
+      startDate !== (editing?.startDate || '') ||
+      dueDate !== (editing?.dueDate || '') ||
+      flag !== (editing?.flag || '') ||
+      flagReason !== (editing?.flagReason || '') ||
+      dependency !== (editing?.dependency || '') ||
+      parentWbs !== '' ||
+      Boolean(editingNodeId && workflowNodeId && workflowNodeId !== editingNodeId));
   const plannedOnly =
     (!editing || workflowNodeId !== editingNodeId) &&
     !!workflowNodes.find((n) => n.id === workflowNodeId && !n.canEdit);
@@ -116,6 +137,7 @@ export default function Tasks({
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setSaving(true);
     setError('');
     try {
       await request(
@@ -161,6 +183,7 @@ export default function Tasks({
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      setSaving(false);
     }
   }
   async function remove(t: Task) {
@@ -190,12 +213,7 @@ export default function Tasks({
           <div className="stat">
             <small>Overdue tasks</small>
             <strong>
-              {
-                tasks.filter(
-                  (t) =>
-                    isOpenTask(t) && t.dueDate && t.dueDate < new Date().toISOString().slice(0, 10),
-                ).length
-              }
+              {tasks.filter((t) => isOpenTask(t) && t.dueDate && t.dueDate < localToday()).length}
             </strong>
           </div>
         </div>
@@ -209,6 +227,7 @@ export default function Tasks({
               disabled={!data.projects.length}
               value={selectedProjectId}
               onChange={(e) => {
+                if (unsaved && !window.confirm('Discard unsaved task changes?')) return;
                 setProjectId(e.target.value);
                 setEditing(undefined);
               }}
@@ -237,7 +256,11 @@ export default function Tasks({
         </p>
       )}
       {editing !== undefined ? (
-        <form className="panel editor" onSubmit={(e) => void save(e)}>
+        <form
+          className="panel editor"
+          data-unsaved={unsaved || undefined}
+          onSubmit={(e) => void save(e)}
+        >
           <h2>{editing ? 'Edit task' : workPackage ? 'Create department' : 'Create task'}</h2>
           <label>
             Title
@@ -299,6 +322,13 @@ export default function Tasks({
                 Assignee
                 <select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
                   <option>Unassigned</option>
+                  {editing?.assignee &&
+                    editing.assignee !== 'Unassigned' &&
+                    !data.users.some((u) => u.name === editing.assignee) && (
+                      <option value={editing.assignee}>
+                        {editing.assignee} (no longer active)
+                      </option>
+                    )}
                   {data.users
                     .filter((u) => u.resourceEnabled !== false && u.active !== false)
                     .map((u) => (
@@ -311,6 +341,7 @@ export default function Tasks({
                 <input
                   type="number"
                   min="0"
+                  step="any"
                   value={estimate}
                   onChange={(e) => setEstimate(Number(e.target.value))}
                 />
@@ -358,13 +389,22 @@ export default function Tasks({
               Actual MH
               <input
                 disabled={
-                  !!editing?.timeEntries?.length || !!editing?.workflowLocked || plannedOnly
+                  timeRequired ||
+                  !!editing?.timeEntries?.length ||
+                  !!editing?.workflowLocked ||
+                  plannedOnly
                 }
                 type="number"
                 min="0"
+                step="any"
                 value={actual}
                 onChange={(e) => setActual(Number(e.target.value))}
               />
+              {timeRequired && (
+                <small className="field-help">
+                  Calculated from the time log. Save the task, then open Details to log time.
+                </small>
+              )}
             </label>
           )}
           <label>

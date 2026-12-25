@@ -16,18 +16,26 @@ export function ProjectTypes() {
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   useEffect(() => {
+    let active = true;
     Promise.all([
       request<{ types: ProjectType[]; version: string }>('/project-types'),
       request<{ workflows: typeof workflows }>('/workflow-templates'),
     ])
       .then(([a, b]) => {
+        // A late duplicate load must not overwrite edits already made on this page.
+        if (!active) return;
         setTypes(a.types);
         setSaved(JSON.stringify(a.types));
         setSavedIds(a.types.map((t) => t.id));
         setVersion(a.version);
         setWorkflows(b.workflows);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   const update = (i: number, p: Partial<ProjectType>) =>
     setTypes((v) => v.map((x, j) => (i === j ? { ...x, ...p } : x)));

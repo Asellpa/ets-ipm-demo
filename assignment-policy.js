@@ -31,10 +31,16 @@ function assign(db, task, requestedId, before) {
     task.assignee = 'Unassigned';
     return '';
   }
+  // Work left by an offboarded person stays editable until a lead reassigns it.
+  if (
+    before?.assigneeId &&
+    task.assignee === before.assignee &&
+    (requestedId === undefined || requestedId === before.assigneeId) &&
+    db.users.some((u) => u.id === before.assigneeId)
+  )
+    return '';
   let person;
   if (requestedId) person = db.users.find((u) => u.id === requestedId);
-  else if (before?.assigneeId && task.assignee === before.assignee)
-    person = db.users.find((u) => u.id === before.assigneeId);
   else {
     const matches = named(db, task.assignee);
     if (matches.length > 1)
