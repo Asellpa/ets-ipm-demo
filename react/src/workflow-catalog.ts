@@ -1,10 +1,16 @@
+export type PreviewStep = {
+  name: string;
+  parallel: boolean;
+  children?: PreviewStep[];
+};
+
 export type Template = {
   id: string;
   name: string;
   description?: string;
   projectType?: string;
   preview?: {
-    steps: { name: string; parallel: boolean }[];
+    steps: PreviewStep[];
     departments: number;
     tasks: number;
     hours: number;

@@ -62,7 +62,7 @@ Use a reusable client profile instead of repeatedly typing names.
 Start with the saved workflow for your project type.
 
 1. In Project Register, select the type’s tab and choose + New project. The form selects its default workflow. From All projects, choose the type in the form.
-2. Check the stages and any recurring work in the preview. You can switch to another compatible workflow. If the right one is missing, ask an administrator to check the type and its active workflows.
+2. In the preview, expand a stage to see its child objects. Check the work and estimated hours. Switch workflows before saving if needed. Only steps visible to your role appear here.
 3. Enter an optional record name. Check the project manager and supervisor. At least one eligible person must be named for sign-off. If only the supervisor should sign, set the manager to Unassigned.
 4. Choose Save project. In the project window, open the first available stage. Its fields start blank. Choose Use record name beside an empty, editable project name to copy it, then choose Save object fields.
 5. Assign recurring tasks to eligible people. A task’s default role limits who can be assigned. Project ownership alone gives no sign-off authority.
@@ -91,9 +91,9 @@ Open the project’s SharePoint document locations.
 
 Project completion requires an explicit decision by a named project lead.
 
-1. Complete applicable tasks and child objects. Fill and save required fields in the parent object.
-2. The assigned project manager or supervisor completes ordinary objects with Complete access. Parent and approval objects also require Approve access and a workflow comment.
-3. Select Sign off parent when the object is ready. If blocked, review the displayed prerequisites, required fields, children and linked tasks. System Administrator access alone does not replace the named lead.
+1. Open a parent stage. Choose Open child for an active step or select an indented child in the workflow list. Save object fields and finish its linked tasks. Completing a task leaves the child open.
+2. The assigned manager or supervisor with Complete access chooses Mark complete for an ordinary child. For an approval, use Approve access, enter a comment and choose Approve and complete.
+3. Choose Parent to return one level. Counts show completed direct children visible to you. Check Before completing this object for remaining work. The named lead with Approve access saves the parent fields, enters a comment and chooses Sign off parent. Repeat for each parent.
 4. When all required workflow objects and applicable tasks are complete, open Project Action, enter a project sign-off comment and choose Sign off project.
 5. The application records the signatory, time and comment and marks the project Completed. These are recorded application decisions, not cryptographic digital signatures.
 6. Reopening requires a reason and appropriate access. It can reopen dependent workflow objects and withdraw final project sign-off; historical task/time records remain.

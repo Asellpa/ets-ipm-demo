@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { request } from '../api';
+import { useLocalBack } from '../components/page-back';
 import ClientContacts from '../components/ClientContacts';
 import { type Project, type Session } from '../types/api';
 import ProjectPopup from './ProjectPopup';
@@ -116,6 +117,9 @@ export default function Clients({
     }
   }
   const client = clients.find((c) => c.id === selected);
+  useLocalBack(draft ? () => setDraft(null) : client ? () => setSelected('') : undefined, {
+    blocked: locked,
+  });
   const visibleClients = clients.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
   const discardContacts = () =>
     !document.querySelector('[data-unsaved=true]') ||

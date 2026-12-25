@@ -6,6 +6,10 @@ React/TypeScript application with a Node.js API for configurable project workflo
 
 The local demo remains available. The production candidate adds PostgreSQL persistence, private scanned files and an identity-gateway integration. It is **not a deployed or independently security-approved production system**. Company identity/MFA, TLS/VPN, backup scheduling, restore acceptance, security assessment and user acceptance remain deployment gates. See [production readiness](docs/PRODUCTION_READINESS.md).
 
+## Try changes safely
+
+Use a separate [TEST checkout and launch instructions](docs/TEST_ENVIRONMENT.md) on the `staging` branch. The TEST launcher uses synthetic data and port 5275. Leave the existing demo running.
+
 ## Documentation
 
 - Code navigation and conventions: [code guide](docs/CODE_GUIDE.md).

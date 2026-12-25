@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { request } from '../api';
+import { useLocalBack } from '../components/page-back';
 import { AddWorkMenu } from '../components/AddWorkMenu';
 import TimeLog from '../components/TimeLog';
 import { ToneBadge } from '../components/ToneBadge';
@@ -9,6 +10,38 @@ import { localToday } from '../calendar';
 import { isOpenTask, progress, taskStatuses } from '../project-utils';
 import { type Session, type Task } from '../types/api';
 import DepartmentDialog from './DepartmentDialog';
+
+type WorkflowNode = {
+  id: string;
+  name: string;
+  view?: string;
+  status: string;
+  canEdit: boolean;
+  canPlan?: boolean;
+};
+function defaultNode(nodes: WorkflowNode[], saved?: string) {
+  return (
+    saved ||
+    nodes.find((n) => n.view === 'departments' && (n.canEdit || n.canPlan))?.id ||
+    nodes.find((n) => n.canEdit || n.canPlan)?.id ||
+    ''
+  );
+}
+
+function taskFields(task?: Task | null) {
+  return {
+    title: task?.title || '',
+    assignee: task?.assignee || 'Unassigned',
+    status: task?.status || 'To Do',
+    estimate: Number(task?.mhEstimate || 0),
+    actual: Number(task?.mhActual || 0),
+    startDate: task?.startDate || '',
+    dueDate: task?.dueDate || '',
+    flag: String(task?.flag || ''),
+    flagReason: String(task?.flagReason || ''),
+    dependency: String(task?.dependency || ''),
+  };
+}
 
 /**
  * Share task execution/detail controls between My Work and the selected project.
@@ -26,16 +59,7 @@ export default function Tasks({
   const [workflowNodeId, setWorkflowNodeId] = useState('');
   const [flowReady, setFlowReady] = useState(false);
   const [hasWorkflow, setHasWorkflow] = useState(false);
-  const [workflowNodes, setWorkflowNodes] = useState<
-    {
-      id: string;
-      name: string;
-      view?: string;
-      status: string;
-      canEdit: boolean;
-      canPlan?: boolean;
-    }[]
-  >([]);
+  const [workflowNodes, setWorkflowNodes] = useState<WorkflowNode[]>([]);
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [detail, setDetail] = useState<Task | null>(null);
@@ -72,6 +96,34 @@ export default function Tasks({
   const editorProjectId = editing?.projectId || selectedProjectId;
   const timeRequired = data.settings.taskCompletionRequiresTime !== false;
   const editorOpen = editing !== undefined;
+  const fields = {
+    title,
+    assignee,
+    status,
+    estimate,
+    actual,
+    startDate,
+    dueDate,
+    flag,
+    flagReason,
+    dependency,
+  };
+  const initial = taskFields(editing);
+  // A save already under way must not prompt as if the edits were abandoned.
+  const dirty =
+    !saving &&
+    editorOpen &&
+    (!!parentWbs ||
+      (flowReady && workflowNodeId !== defaultNode(workflowNodes, editingNodeId)) ||
+      (Object.keys(fields) as (keyof typeof fields)[]).some((key) => fields[key] !== initial[key]));
+  function closeDetail() {
+    setDetail(null);
+    setComment('');
+  }
+  useLocalBack(editorOpen ? () => setEditing(undefined) : detail ? closeDetail : undefined, {
+    blocked: busy,
+    keepDraft: editorOpen && !dirty,
+  });
   useEffect(() => {
     if (!editorOpen) return;
     let active = true;
@@ -84,12 +136,7 @@ export default function Tasks({
         const nodes = r.workflow?.nodes || [];
         setHasWorkflow(!!r.workflow);
         setWorkflowNodes(nodes);
-        setWorkflowNodeId(
-          editingNodeId ||
-            nodes.find((n) => n.view === 'departments' && (n.canEdit || n.canPlan))?.id ||
-            nodes.find((n) => n.canEdit || n.canPlan)?.id ||
-            '',
-        );
+        setWorkflowNodeId(defaultNode(nodes, editingNodeId));
         setFlowReady(true);
       })
       .catch((e) => {
@@ -99,38 +146,23 @@ export default function Tasks({
       active = false;
     };
   }, [editorProjectId, editingId, editingNodeId, editorOpen]);
-  // A save already under way must not prompt as if the edits were abandoned.
-  const unsaved =
-    !saving &&
-    editorOpen &&
-    (title !== (editing?.title || '') ||
-      assignee !== (editing?.assignee || 'Unassigned') ||
-      status !== (editing?.status || 'To Do') ||
-      estimate !== Number(editing?.mhEstimate || 0) ||
-      actual !== Number(editing?.mhActual || 0) ||
-      startDate !== (editing?.startDate || '') ||
-      dueDate !== (editing?.dueDate || '') ||
-      flag !== (editing?.flag || '') ||
-      flagReason !== (editing?.flagReason || '') ||
-      dependency !== (editing?.dependency || '') ||
-      parentWbs !== '' ||
-      Boolean(editingNodeId && workflowNodeId && workflowNodeId !== editingNodeId));
   const plannedOnly =
     (!editing || workflowNodeId !== editingNodeId) &&
     !!workflowNodes.find((n) => n.id === workflowNodeId && !n.canEdit);
   function edit(t?: Task) {
+    const values = taskFields(t);
     setWorkPackage(false);
-    setStartDate(t?.startDate || '');
-    setDueDate(t?.dueDate || '');
-    setFlag(String((t as Task & { flag?: string })?.flag || ''));
-    setFlagReason(String((t as Task & { flagReason?: string })?.flagReason || ''));
-    setDependency(String((t as Task & { dependency?: string })?.dependency || ''));
+    setStartDate(values.startDate);
+    setDueDate(values.dueDate);
+    setFlag(values.flag);
+    setFlagReason(values.flagReason);
+    setDependency(values.dependency);
     setEditing(t || null);
-    setTitle(t?.title || '');
-    setAssignee(t?.assignee || 'Unassigned');
-    setStatus(t?.status || 'To Do');
-    setEstimate(Number(t?.mhEstimate || 0));
-    setActual(Number(t?.mhActual || 0));
+    setTitle(values.title);
+    setAssignee(values.assignee);
+    setStatus(values.status);
+    setEstimate(values.estimate);
+    setActual(values.actual);
     setParentWbs('');
     setError('');
   }
@@ -227,7 +259,7 @@ export default function Tasks({
               disabled={!data.projects.length}
               value={selectedProjectId}
               onChange={(e) => {
-                if (unsaved && !window.confirm('Discard unsaved task changes?')) return;
+                if (dirty && !window.confirm('Discard unsaved task changes?')) return;
                 setProjectId(e.target.value);
                 setEditing(undefined);
               }}
@@ -258,7 +290,7 @@ export default function Tasks({
       {editing !== undefined ? (
         <form
           className="panel editor"
-          data-unsaved={unsaved || undefined}
+          data-unsaved={dirty || undefined}
           onSubmit={(e) => void save(e)}
         >
           <h2>{editing ? 'Edit task' : workPackage ? 'Create department' : 'Create task'}</h2>
@@ -535,7 +567,7 @@ export default function Tasks({
         </div>
       )}
       {detail && (
-        <section className="panel" aria-label="Task details">
+        <section className="panel" data-unsaved={!!comment || undefined} aria-label="Task details">
           <h2>{detail.title}</h2>
           <p>Dependency: {detail.dependency || 'None'}</p>
           <p>Due: {detail.dueDate || 'Not set'}</p>

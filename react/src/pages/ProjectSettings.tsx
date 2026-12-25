@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import Configuration from './Configuration';
 import FieldPermissions from './FieldPermissions';
 import RegisterConfiguration from './RegisterConfiguration';
@@ -10,22 +10,19 @@ import { WorkCalendar } from './settings/WorkCalendar';
  */
 export default function ProjectSettings() {
   const [tab, setTab] = useState('workflows');
-  const dirty = useRef(false);
-  const reportDirty = useCallback((value: boolean) => {
-    dirty.current = value;
-  }, []);
+  const [dirty, reportDirty] = useState(false);
   function select(next: string) {
     if (next === tab) return;
     if (
-      (dirty.current || !!document.querySelector('[data-unsaved=true]')) &&
+      (dirty || !!document.querySelector('[data-unsaved=true]')) &&
       !window.confirm('Discard unsaved settings before switching sections?')
     )
       return;
-    dirty.current = false;
+    reportDirty(false);
     setTab(next);
   }
   return (
-    <div className="project-settings">
+    <div className="project-settings" data-unsaved={dirty || undefined}>
       <nav className="tabs settings-tabs" aria-label="Project settings sections">
         {[
           ['workflows', 'Workflows'],

@@ -17,6 +17,19 @@ jobs:
       - run: npm ci
       - name: Windows backup, ACLs and isolated restore checks
         run: node --test tests/demo-backup.test.cjs
+      - name: Verify guarded DEMO and TEST updates using temporary repositories
+        shell: pwsh
+        run: |
+          $results = node --test --test-reporter=spec tests/safe-update.test.cjs
+          $status = $LASTEXITCODE
+          $results
+          if ($status -ne 0) {
+            $summary = ($results | Select-Object -Last 100) -join "%0A"
+            Write-Output "::error file=tests/safe-update.test.cjs::$summary"
+            exit $status
+          }
+      - name: TEST password prompts and isolated account recovery on Windows
+        run: node --test tests/password-prompt.test.cjs tests/staging.test.cjs
       - name: Check Windows security collector in Windows PowerShell
         run: powershell.exe -NoProfile -NonInteractive -File scripts/check-windows-security.ps1
   validate:

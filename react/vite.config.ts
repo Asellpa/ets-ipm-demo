@@ -13,7 +13,12 @@ const previewHeaders = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
-export default defineConfig({
+// The TEST launcher supplies its own origin and the port of its isolated API.
+// Never fall back to the Windows demo proxy when running TEST.
+export default defineConfig(({mode}) => mode === 'staging' ? {
+  envDir: false,
+  preview: { cors: false, headers: previewHeaders },
+} : {
   server: { allowedHosts, proxy, cors: false },
   preview: { allowedHosts, proxy, cors: false, headers: previewHeaders },
 });
