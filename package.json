@@ -3,5 +3,34 @@
   "version": "2.0.0",
   "private": true,
   "description": "ETS departmental project, task, capacity and reporting application",
-  "scripts": {"dev": "node server.js", "start": "node server.js"}
+  "scripts": {
+    "format": "node scripts/source-format.cjs --write",
+    "format:check": "node scripts/source-format.cjs --check",
+    "dev": "node server.js",
+    "start": "node server.js",
+    "staging": "node react/staging.mjs",
+    "staging:tunnel": "node react/staging.mjs --tunnel",
+    "staging:reset-password": "node scripts/reset-test-password.cjs",
+    "test:api": "node --test --test-concurrency=1 tests/*.test.cjs",
+    "qa:react": "npm --prefix react run build && npm --prefix react run lint && npm run test:api",
+    "test:e2e": "playwright test",
+    "qa:full": "npm run qa:react && npm run test:e2e",
+    "setup:demo": "node scripts/setup-demo.cjs",
+    "db:migrate": "node production/scripts/database.cjs migrate",
+    "db:import": "node production/scripts/database.cjs import",
+    "db:verify": "node production/scripts/database.cjs verify",
+    "test:production": "node --test tests/production*.test.cjs",
+    "demo:clear": "node scripts/clear-demo-projects.cjs",
+    "demo:backup": "node scripts/backup-demo.cjs",
+    "qa:performance": "node tests/performance-smoke.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  },
+  "engines": {
+    "node": ">=22.12 <25"
+  }
 }

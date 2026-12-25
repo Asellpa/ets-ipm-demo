@@ -1,8 +1,8 @@
 // Keeps the visual workflow designer stable while the legacy app shell refreshes/renders.
 (() => {
   const previousRender = render;
-  render = function(){
-    if(S.view === 'workflowdesigner' && document.querySelector('.designer-shell')) return;
+  render = function () {
+    if (S.view === 'workflowdesigner' && document.querySelector('.designer-shell')) return;
     return previousRender();
   };
   window.render = render;
