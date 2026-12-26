@@ -4,7 +4,7 @@ import Progress from '../components/Progress';
 import ProjectBusinessDetails from '../components/ProjectBusinessDetails';
 import { ToneBadge } from '../components/ToneBadge';
 import ToneSelect from '../components/ToneSelect';
-import { projectStatuses } from '../project-utils';
+import { projectStages, projectStatuses } from '../project-utils';
 import { type Project, type Session } from '../types/api';
 import { type WorkNode } from '../types/project-workspace';
 import ProjectDepartments from './ProjectDepartments';
@@ -67,6 +67,22 @@ export default function ProjectPopup({
     } finally {
       setBusy(false);
     }
+  }
+  const canSetStage =
+    project.type === 'commercial' &&
+    !!data.permissions.editProjects &&
+    !!data.permissions.viewCommercial &&
+    !!data.permissions.viewCommercialFields &&
+    (project.stage !== 'RFQ' || !!data.permissions.viewRFQEngineering);
+  function handOver() {
+    if (
+      window.confirm(
+        'Hand over ' +
+          project.title +
+          ' as Awarded? Its tasks and hours become visible to the engineers. Pricing stays restricted.',
+      )
+    )
+      void mutate('/projects/' + project.id, { stage: 'Awarded' });
   }
   async function mutate(path: string, body: unknown, method = 'PATCH') {
     setBusy(true);
@@ -154,6 +170,43 @@ export default function ProjectPopup({
               ))}
             </ToneSelect>
           </label>
+          {project.type === 'commercial' &&
+            (canSetStage ? (
+              <label>
+                Project stage
+                <ToneSelect
+                  kind={'status'}
+                  aria-label="Project stage"
+                  disabled={busy || objectBusy}
+                  value={project.stage || ''}
+                  onChange={(e) => {
+                    if (e.target.value === 'Awarded' && project.stage === 'RFQ') handOver();
+                    else void mutate('/projects/' + project.id, { stage: e.target.value });
+                  }}
+                >
+                  {/* Completion needs final sign-off, so it is offered only when already set. */}
+                  {[
+                    ...new Set([
+                      project.stage || '',
+                      ...projectStages.filter((s) => s !== 'Completed'),
+                    ]),
+                  ].map((s) => (
+                    <option key={s} value={s}>
+                      {s || 'Not set'}
+                    </option>
+                  ))}
+                </ToneSelect>
+              </label>
+            ) : (
+              <span>
+                Stage: <ToneBadge value={project.stage || 'Not set'} kind="status" />
+              </span>
+            ))}
+          {canSetStage && project.stage === 'RFQ' && (
+            <button className="primary" disabled={busy || objectBusy} onClick={handOver}>
+              Hand over as Awarded
+            </button>
+          )}
           <span>
             Priority: <ToneBadge value={project.priority || 'Normal'} kind="priority" />
           </span>

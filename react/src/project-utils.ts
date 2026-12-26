@@ -19,6 +19,7 @@ export const taskStatuses = [
   'Completed',
   'Not Required',
 ];
+export const projectStages = ['RFQ', 'Awarded', 'In Progress', 'Escalated', 'Completed'];
 export const projectStatuses = [
   'Not Started',
   'Ongoing',

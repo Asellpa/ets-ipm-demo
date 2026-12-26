@@ -65,7 +65,8 @@ Start with the saved workflow for your project type.
 2. In the preview, expand a stage to see its child objects. Check the work and estimated hours. Switch workflows before saving if needed. Only steps visible to your role appear here.
 3. Enter an optional record name. Check the project manager and supervisor. At least one eligible person must be named for sign-off. If only the supervisor should sign, set the manager to Unassigned.
 4. Choose Save project. In the project window, open the first available stage. Its fields start blank. Choose Use record name beside an empty, editable project name to copy it, then choose Save object fields.
-5. Assign recurring tasks to eligible people. A task’s default role limits who can be assigned. Project ownership alone gives no sign-off authority.
+5. Senior Management: when a commercial project is awarded, open it and choose Hand over as Awarded. Until then, engineers cannot see its tasks or hours. Use Project stage to correct a mistake.
+6. Assign recurring tasks to eligible people. A task’s default role limits who can be assigned. Project ownership alone gives no sign-off authority.
 
 ## Add departments and tasks
 
@@ -114,8 +115,9 @@ Reports follow the access available to your account.
 
 1. Open Reports and choose the relevant report and filters. Time entries shows dated work records; undated opening balances are excluded from that report.
 2. View Reports grants report access. Export Data is additionally required for report CSV downloads.
-3. Exports retain project/object/field and financial restrictions. Never treat an ordinary JSON export as a full operational backup: it is permission-filtered and does not contain all system configuration.
-4. CSV tracker import provides preview and row validation. Native Excel import is not supported; prepare and check a CSV copy instead. Ask an administrator before importing operational records.
+3. Commercial estimate compares each quote with recorded labour. It uses the external quote, then the internal quote, then estimated hours at the BU-BU rate. Enter quotes as AED amounts.
+4. Exports retain project/object/field and financial restrictions. Never treat an ordinary JSON export as a full operational backup: it is permission-filtered and does not contain all system configuration.
+5. CSV tracker import provides preview and row validation. Native Excel import is not supported; prepare and check a CSV copy instead. Ask an administrator before importing operational records.
 
 ## Configure workflows and forms
 
