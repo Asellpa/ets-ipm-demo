@@ -4,6 +4,7 @@ import ToneSelect from '../components/ToneSelect';
 import { isOpenTask, progress } from '../project-utils';
 import type { Session, Task } from '../types/api';
 import ImportTracker from './ImportTracker';
+import { projectQuote } from './reports/project-quote';
 import { csvDownload, hours, number, statusOf } from './reports/report-helpers';
 
 type View = 'overview' | 'tasks' | 'team' | 'time' | 'commercial' | 'tools';
@@ -850,8 +851,8 @@ export default function Reports({
             <div>
               <h2>Commercial estimate</h2>
               <p className="muted">
-                Compare the ROM quote with recorded labour. This is an estimate, not accounting
-                profit.
+                Compare each project’s quote with recorded labour. This is an estimate, not
+                accounting profit.
               </p>
             </div>
             <label className="report-rate">
@@ -867,8 +868,10 @@ export default function Reports({
             </label>
           </div>
           <p className="permission-note">
-            Use a cost in the same currency as each quote. Taxes, expenses and other costs are
-            excluded. Hours follow the current task filters. Text quotes cannot be calculated.
+            Amounts are in AED. The external quote is used first, then the internal quote, then
+            estimated hours at the BU-BU rate. Taxes, expenses and other costs are excluded.
+            Recorded hours follow the current task filters; the quote always covers the whole
+            project.
           </p>
           {!matchingProjects.some((p) => p.type === 'commercial') ? (
             empty
@@ -878,7 +881,7 @@ export default function Reports({
                 <thead>
                   <tr>
                     <th scope="col">Project</th>
-                    <th scope="col">ROM quote</th>
+                    <th scope="col">Quote (AED)</th>
                     <th scope="col">Recorded hours</th>
                     <th scope="col">Estimated labour cost</th>
                     <th scope="col">Quote less recorded labour</th>
@@ -888,8 +891,14 @@ export default function Reports({
                   {summaryRows
                     .filter((r) => r.project.type === 'commercial')
                     .map((r) => {
-                      const raw = r.project.pricing?.rom || '';
-                      const price = raw.trim() && Number.isFinite(Number(raw)) ? Number(raw) : null;
+                      const quote = projectQuote(
+                        r.project,
+                        hours(
+                          leaves.filter((t) => t.projectId === r.project.id),
+                          'mhEstimate',
+                        ),
+                      );
+                      const price = quote.amount;
                       const cost =
                         rate.trim() !== '' && Number.isFinite(Number(rate)) && Number(rate) >= 0
                           ? r.actual * Number(rate)
@@ -897,12 +906,19 @@ export default function Reports({
                       return (
                         <tr key={r.project.id}>
                           <td>{r.project.title}</td>
-                          <td>{raw || 'Not quoted'}</td>
+                          <td>
+                            {price === null ? quote.entered || 'Not quoted' : number(price)}
+                            {quote.source && (
+                              <small className="report-subtext">{quote.source}</small>
+                            )}
+                          </td>
                           <td>{number(r.actual)} h</td>
                           <td>{cost === null ? 'Enter hourly cost' : number(cost)}</td>
                           <td>
                             {price === null
-                              ? 'Numeric quote required'
+                              ? quote.entered
+                                ? 'Enter the quote as an AED amount'
+                                : 'Quote required'
                               : cost === null
                                 ? 'Enter hourly cost'
                                 : number(price - cost)}

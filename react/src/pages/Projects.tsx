@@ -3,13 +3,12 @@ import { request } from '../api';
 import Progress from '../components/Progress';
 import { ToneBadge } from '../components/ToneBadge';
 import ToneSelect from '../components/ToneSelect';
-import { projectStatuses, statusTone } from '../project-utils';
+import { projectStages as stages, projectStatuses, statusTone } from '../project-utils';
 import { type Project, type Session } from '../types/api';
 import { eligibleTypes } from '../workflow-catalog';
 import ProjectEditor from './ProjectEditor';
 import ProjectPopup from './ProjectPopup';
 import type { RegisterConfig, RegisterField } from './RegisterConfiguration';
-const stages = ['RFQ', 'Awarded', 'In Progress', 'Escalated', 'Completed'];
 /**
  * Render the permission-filtered register/Kanban and configured row actions.
  * Indexed task lookups avoid repeatedly scanning the whole task collection for each project cell.
